@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import Database from 'better-sqlite3';
@@ -112,4 +113,32 @@ test('an update keeps the database from before it', t => {
   saved = 0;
   new Db(file, () => { saved = 1; }).raw.close();
   assert.equal(saved, 0);
+});
+
+test('invoice photos restore on a fresh machine and a missing photo blocks replacement', async t => {
+  const dir = folder(t), file = join(dir, 'shop.db'), dest = folder(t), second = folder(t);
+  const db = new Db(file);
+  const image = Buffer.from('synthetic photo content');
+  const name = createHash('sha256').update(image).digest('hex') + '.jpg';
+  mkdirSync(join(dir, 'shop-documents'));
+  writeFileSync(join(dir, 'shop-documents', name), image);
+  const user = db.insert("INSERT INTO users (username, name, password_hash, role_id, created_at) VALUES ('admin','Admin','none',1,'2026-01-01')");
+  const doc = db.insert("INSERT INTO documents (at, user_id, draft) VALUES ('2026-01-01',?,'{}')", user);
+  db.run("INSERT INTO document_pages(document_id,file,status) VALUES (?,?,'read')", doc, name);
+  const backup = await new Backups({ file, dir: join(dir, 'backups'), second }).run();
+  db.raw.close();
+  assert.ok(existsSync(join(second, 'shop-documents', name)));
+  const target = join(dest, 'shop.db');
+  const restore = () => spawnSync(process.execPath, ['server/restore.ts', backup], {
+    env: { ...process.env, RACKWELL_DB: target }, encoding: 'utf8',
+  });
+  const result = restore();
+  assert.equal(result.status, 0, result.stderr);
+  const photo = join(dest, 'shop-documents', name);
+  assert.deepEqual(readFileSync(photo), image);
+  const before = readFileSync(target);
+  rmSync(photo);
+  writeFileSync(join(dir, 'backups', 'shop-documents', name), 'damaged');
+  assert.match(restore().stderr, /Photo de facture/);
+  assert.deepEqual(readFileSync(target), before);
 });

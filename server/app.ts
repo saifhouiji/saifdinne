@@ -144,19 +144,20 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
     kind: z.enum(DOC_KINDS).nullable(), own: z.boolean().nullable(), supplierId: ref, customerId: ref, number: z.string().trim().max(60), date: dueDate, ttc: z.boolean(), orderId: ref, receiptId: ref,
     totals: z.object({ ht: maybe, vat: maybe, stamp: maybe, ttc: maybe }),
     lines: z.array(z.object({ ref: z.string().trim().max(60), label: z.string().trim().max(200), qty: maybe, price: maybe, amount: maybe, vat: z.number().int().min(0).max(100).nullable(), page: ref, box,
-      productId: ref, unitId: ref, delivered: maybe, locationId: ref, skip: z.boolean() })).max(300),
+      productId: ref, unitId: ref, countedFactor: amount.nullable().optional(), delivered: maybe, locationId: ref, skip: z.boolean() })).max(300),
   });
   get('/documents', ctx => documents.list(ctx));
   get('/documents/:id', (ctx, r) => documents.detail(ctx, num(r.params.id)));
   large('/documents/pages')(async (req: FastifyRequest) => documents.addPage(ctxOf(req), z.object({ id: opId, documentId: ref.default(null), photo: jpeg, clean: jpeg }).parse(req.body)));
   large('/documents/pages/:id/read')(async (req: FastifyRequest) => documents.readAgain(ctxOf(req), num((req.params as any).id), z.object({ photo: jpeg.optional(), clean: jpeg }).parse(req.body)));
   post('/documents/:id', z.object({ version: id, draft }), (ctx, b, p) => documents.save(ctx, num(p.id), b.version, b.draft));
+  post('/documents/:id/suggest', z.object({ version: id, pageId: id }), (ctx, b, p) => documents.suggest(ctx, num(p.id), b.version, b.pageId));
   post('/documents/:id/confirm', z.object({ id: opId, version: id, action: z.enum(['receive', 'attach', 'order', 'quote', 'keep']) }), (ctx, b, p) => documents.confirm(ctx, num(p.id), b));
   post('/documents/:id/dismiss', none, (ctx, _b, p) => documents.dismiss(ctx, num(p.id)));
   post('/documents/:id/reopen', none, (ctx, _b, p) => documents.reopen(ctx, num(p.id)));
   app.get('/api/documents/photos/:file', async (req, reply) => {
     const file = documents.photo(ctxOf(req), String((req.params as any).file));
-    return reply.header('Content-Type', 'image/jpeg').header('Cache-Control', 'private, max-age=31536000, immutable').send(createReadStream(file));
+    return reply.header('Content-Type', 'image/jpeg').header('Cache-Control', 'private, no-store').send(createReadStream(file));
   });
   app.addHook('onClose', () => documents.close());
   get('/replenishment', ctx => reports.replenishment(ctx));

@@ -87,10 +87,73 @@ test('quotes of a supplier and of the shop are told apart, and neither touches s
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/pc.png`, fullPage: true });
   await shoot(ownQuote);
   assert.equal(await page.getByLabel('Qui a écrit ce document ?').inputValue(), 'own');
+  // Some OCR builds read 16 instead of 15. Exercise the explicit correction.
+  const correction = page.getByRole('group', { name: 'Ligne 1' }).getByRole('button', { name: /donnent 15.*Corriger/ });
+  if (await correction.isVisible()) await correction.click();
   await page.getByRole('button', { name: 'Créer le devis client' }).click();
   await page.locator('.notice.good').getByText(/Devis client créé/).waitFor();
   await server.post('/login', account);
   assert.deepEqual(((await server.get('/drafts')) as { total: number }[]).map(d => d.total), [10_730_000]);
+  assert.deepEqual(await server.get('/products'), []);
+  assert.deepEqual(errors, []);
+});
+
+test('leaving a mobile invoice immediately saves its corrected number', async t => {
+  const { page, shoot, server } = await shop(t, { width: 390, height: 844 });
+  await shoot({ ...delivery, title: 'FACTURE', head: [['N°', 'FA7035'], ['Date', '14/03/2026'], ['Client', '77']], end: 'Facture' });
+  assert.equal(await page.getByLabel('Type de document').inputValue(), 'invoice');
+  await page.getByLabel('Numéro du document').fill('FA-7035-REV');
+  await page.getByRole('link', { name: 'Tous les documents' }).click();
+  await page.getByRole('link', { name: 'Facture FA-7035-REV' }).click();
+  assert.equal(await page.getByLabel('Numéro du document').inputValue(), 'FA-7035-REV');
+  // An operator can stop at the summary. Only a separate confirmation posts.
+  for (const n of [1, 2, 3, 4]) {
+    const row = page.getByRole('group', { name: `Ligne ${n}` });
+    await row.getByRole('button', { name: "Créer l'article" }).click();
+    await page.getByRole('dialog').getByRole('button', { name: "Créer l'article" }).click();
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    await row.getByRole('combobox', { name: 'Emplacement' }).fill('MAG');
+    await row.getByRole('option', { name: 'MAGASIN' }).click();
+    await row.getByLabel('TVA (%)').fill('19');
+  }
+  await page.getByRole('button', { name: 'Tout est arrivé' }).click();
+  const confirm = page.getByRole('button', { name: "Valider l'entrée en stock" });
+  // Reproduce a missing header value independently of the local OCR build.
+  const ht = page.getByLabel(/^Total HT/);
+  await ht.fill('');
+  await ht.blur();
+  assert.ok(await confirm.isDisabled());
+  await page.getByRole('button', { name: 'Vérifier les totaux' }).click();
+  await ht.fill('1197,300');
+  await ht.blur();
+  page.once('dialog', dialog => dialog.dismiss());
+  await confirm.click();
+  await server.post('/login', account);
+  const balance = async () => (await server.get('/suppliers') as { balance: number }[])[0]!.balance;
+  assert.equal(await balance(), 0);
+  page.once('dialog', dialog => dialog.accept());
+  await confirm.click();
+  await page.locator('.notice.good').getByText(/Entré en stock : BR-/).waitFor();
+  assert.equal(await balance(), 1424787);
+});
+
+test('two PDF pages stay together in one draft without posting stock', async t => {
+  const { page, server, errors } = await shop(t, { width: 390, height: 844 });
+  const print = await browser.newPage();
+  const doc = await photograph(browser, { ...delivery, title: 'FACTURE', head: [['N°', 'FA7035']], end: 'Facture' });
+  await print.setContent(`<style>@page{size:A4;margin:0}body{margin:0}img{width:100%;height:98vh;display:block}div{break-before:page}</style><img src="data:image/jpeg;base64,${doc.toString('base64')}"><div>ANNEXE 2 - Références de livraison</div>`);
+  const buffer = await print.pdf({ preferCSSPageSize: true });
+  await print.close();
+  const choose = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Importer un PDF' }).click();
+  await (await choose).setFiles({ name: 'facture.pdf', mimeType: 'application/pdf', buffer });
+  await page.getByText('2 page(s) ·').waitFor({ timeout: 35000 });
+  await page.getByRole('heading', { name: 'Lignes (4)' }).waitFor({ timeout: 90000 });
+  assert.equal(await page.locator('.doc-page').count(), 2);
+  assert.equal(await page.getByLabel('Type de document').inputValue(), 'invoice');
+  await server.post('/login', account);
+  const papers = await server.get('/documents') as { status: string }[];
+  assert.deepEqual(papers.map(p => p.status), ['open']);
   assert.deepEqual(await server.get('/products'), []);
   assert.deepEqual(errors, []);
 });

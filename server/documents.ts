@@ -2,12 +2,14 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { actionsFor, checkTotals, costOf, emptyDraft, emptyLine, type Action, type DocLine, type Draft } from '../shared/documents.ts';
-import { codeKey, sameCodes } from '../shared/codes.ts';
+import { actionsFor, checkTotals, receiptAmounts, costOf, emptyDraft, emptyLine, type Action, type DocLine, type Draft } from '../shared/documents.ts';
+import { checkNumber, keysOf, learnReceipt } from './invoices.ts';
+import { sameCodes } from '../shared/codes.ts';
 import { formatMoney, formatQty, lineTotal, normalize, withVat } from '../shared/units.ts';
 import { audit, can, fail, need, now, once, settings, type Ctx, type Db, type Row } from './db.ts';
+import { suggestInvoice, visionModel } from './invoice-vision.ts';
 import { jpegSize, readPhoto, stopReading } from './ocr.ts';
-import { receive, saveOrder, seesOrderPrices } from './purchases.ts';
+import { receive, saveOrder, seesOrderPrices, unitOf } from './purchases.ts';
 import type { Reading } from './reading.ts';
 import { saveDraft } from './sales.ts';
 
@@ -19,9 +21,6 @@ function allowed(ctx: Ctx) {
   need(ctx, 'stock.receive');
   if (!seesOrderPrices(ctx)) fail("Ces documents montrent les prix d'achat. Votre rôle ne les voit pas.", 'forbidden', 403);
 }
-
-/** The ways a supplier names an article: its reference first, then its printed name. */
-const keysOf = (l: DocLine) => [l.ref && `ref:${codeKey(l.ref)}`, l.label && `nom:${normalize(l.label)}`].filter(Boolean) as string[];
 
 export class Documents {
   private db: Db;
@@ -60,6 +59,17 @@ export class Documents {
     return path;
   }
 
+  async suggest(ctx: Ctx, id: number, version: number, pageId: number) {
+    allowed(ctx);
+    this.current(id, version);
+    const page = this.db.get('SELECT file FROM document_pages WHERE id = ? AND document_id = ?', pageId, id)
+      ?? fail('Page introuvable.', 'not_found', 404);
+    const suggestion = await suggestInvoice(this.photo(ctx, page.file));
+    this.current(id, version);
+    audit(ctx, 'read', 'document', id, { pageId, model: visionModel() });
+    return suggestion;
+  }
+
   /** Keeps the photo, and reads it in the background. The same photo sent twice is the same document. */
   addPage(ctx: Ctx, input: { id: string; documentId: number | null; photo: Buffer; clean: Buffer }): { id: number; known: boolean } {
     allowed(ctx);
@@ -68,7 +78,10 @@ export class Documents {
     let page = 0;
     const r = once(ctx, input.id, 'document_page', () => {
       const known = this.db.get(`SELECT d.id FROM document_pages p JOIN documents d ON d.id = p.document_id WHERE p.file = ? AND d.status <> 'dismissed'`, file);
-      if (known) return { id: known.id as number, known: true };
+      if (known) {
+        if (input.documentId && input.documentId !== known.id) fail('Cette page appartient déjà à un autre document.', 'duplicate', 409);
+        return { id: known.id as number, known: true };
+      }
       let id = input.documentId;
       if (id) this.open(id);
       else {
@@ -173,9 +186,11 @@ export class Documents {
 
   list(ctx: Ctx) {
     allowed(ctx);
-    const rows = this.db.all(`SELECT d.id, d.at, d.status, d.number, d.draft, d.result, s.name AS supplier, u.name AS user,
+    const rows = this.db.all(`SELECT d.id, d.at, d.status, d.number, d.draft, d.result, pr.status AS approval, rr.number AS receiptNumber, s.name AS supplier, u.name AS user,
       (SELECT COUNT(*) FROM document_pages p WHERE p.document_id = d.id AND p.status = 'reading') AS reading
-      FROM documents d JOIN users u ON u.id = d.user_id LEFT JOIN suppliers s ON s.id = d.supplier_id WHERE d.status <> 'dismissed' ORDER BY d.status = 'open' DESC, d.id DESC LIMIT 200`);
+      FROM documents d JOIN users u ON u.id = d.user_id LEFT JOIN suppliers s ON s.id = d.supplier_id
+      LEFT JOIN pending_receipts pr ON pr.id = (d.result ->> '$.pendingId')
+      LEFT JOIN receipts rr ON rr.id = pr.receipt_id WHERE d.status <> 'dismissed' ORDER BY d.status = 'open' DESC, d.id DESC LIMIT 200`);
     return rows.map(({ draft, result, ...r }) => { const d: Draft = JSON.parse(draft); return { ...r, kind: d.kind, own: d.own, date: d.date, lines: d.lines.length, ttc: d.totals.ttc, result: result ? JSON.parse(result) as Result : null }; });
   }
 
@@ -190,6 +205,7 @@ export class Documents {
     return {
       id: r.id as number, at: r.at as string, status: r.status as 'open' | 'done' | 'dismissed', version: r.version as number, user: r.user as string, draft, result, pending: (pending ?? null) as { status: string; number: string | null } | null,
       pages: this.db.all<{ id: number; file: string; status: 'reading' | 'read' | 'failed' }>('SELECT id, file, status FROM document_pages WHERE document_id = ? ORDER BY id', id),
+      vision: !!visionModel(),
       lastCosts: Object.fromEntries(last.map(l => [l.product_id, l.cost])) as Record<number, number>,
       twin: this.twin(id, draft),
       already: this.already(id, draft),
@@ -227,7 +243,19 @@ export class Documents {
       if (draft.own) draft = { ...draft, supplierId: null, orderId: null, receiptId: null };
       else draft = { ...draft, customerId: null, ...(draft.supplierId !== old.supplierId ? { orderId: null, receiptId: null } : {}) };
       // Once the author is known, its codes are too.
-      if (draft.supplierId !== old.supplierId || draft.own !== old.own) this.match(draft);
+      if (draft.supplierId !== old.supplierId || draft.own !== old.own) {
+        // A code, pack and count belong to the previous issuer. Require a new count.
+        if (old.supplierId || old.own) for (const l of draft.lines)
+          Object.assign(l, { productId: null, unitId: null, locationId: null, delivered: null, countedFactor: null });
+        this.match(draft);
+      }
+      for (const l of draft.lines) {
+        if (!l.productId || l.delivered == null || l.skip) { l.countedFactor = null; continue; }
+        const { factor } = unitOf(ctx, l.productId, l.unitId);
+        if (l.countedFactor != null && l.countedFactor !== factor)
+          fail('Le conditionnement a changé. Vérifiez la quantité livrée.', 'pack', 409);
+        l.countedFactor = factor;
+      }
       this.write(id, draft);
     });
     return this.detail(ctx, id);
@@ -240,13 +268,13 @@ export class Documents {
       const d: Draft = JSON.parse(this.current(id, input.version).draft);
       if (!actionsFor(d).includes(input.action)) fail('Ce type de document ne permet pas cette action.');
       const result = { ...this.apply(ctx, d, input), action: input.action };
-      if (d.own === false && d.supplierId && input.action !== 'keep') this.learn(ctx, d);
+      if (input.action === 'receive' && result.receiptId) learnReceipt(this.db, d, ctx.user.id);
       const bad = [...checkTotals(d).problems, ...(this.twin(id, d)?.document ? ['Un autre document porte le même numéro.'] : []), ...this.gaps(d, input.action)];
       this.db.run(`UPDATE documents SET status = 'done', result = ?, decided_by = ?, decided_at = ? WHERE id = ?`, JSON.stringify(result), ctx.user.id, now(), id);
       // Confirmed although the paper does not add up: allowed, and shown to the administrator.
       audit(ctx, 'confirm', 'document', id, { number: result.number ?? d.number, ...(bad.length ? { flags: bad } : {}) }, bad.length > 0 && input.action !== 'keep' && !can(ctx, 'purchases.approve'));
       return result;
-    });
+    }, JSON.stringify([id, input.version, input.action]));
   }
   /** Where the goods or the debt recorded are not what the paper says. */
   private gaps(d: Draft, action: Action) {
@@ -258,6 +286,13 @@ export class Documents {
   }
   private apply(ctx: Ctx, d: Draft, input: { id: string; action: Action }): Omit<Result, 'action'> {
     if (input.action === 'keep') return { number: null };
+    if (input.action === 'attach') {
+      const supplierId = d.supplierId ?? fail('Choisissez le fournisseur.');
+      if (d.kind === 'invoice' && !d.number.trim()) fail('Indiquez le numéro de la facture.');
+      checkNumber(this.db, supplierId, d.number, 0, d.receiptId ?? 0);
+      const r = this.db.get('SELECT id, number FROM receipts WHERE id = ? AND supplier_id = ?', d.receiptId, supplierId) ?? fail('Réception introuvable.', 'not_found', 404);
+      return { number: r.number, receiptId: r.id };
+    }
     const lines = d.lines.filter(l => !l.skip);
     if (!lines.length) fail('Ajoutez au moins un article.');
     if (input.action === 'quote') {
@@ -271,40 +306,48 @@ export class Documents {
       return { number: r.number, draftId: r.id };
     }
     const supplierId = d.supplierId ?? fail('Choisissez le fournisseur.');
-    if (input.action === 'attach') {
-      const r = this.db.get('SELECT id, number FROM receipts WHERE id = ? AND supplier_id = ?', d.receiptId, supplierId) ?? fail('Réception introuvable.', 'not_found', 404);
-      return { number: r.number, receiptId: r.id };
-    }
     const priced = lines.map((l, i) => {
       if (!l.productId) fail(`Ligne ${i + 1} : choisissez l'article, ou ignorez la ligne.`);
       const p = this.db.get('SELECT vat_rate FROM products WHERE id = ?', l.productId) ?? fail('Article introuvable.', 'not_found', 404);
-      return { ...l, productId: l.productId!, cost: costOf(d, l, p.vat_rate) ?? fail(`Ligne ${i + 1} : complétez le prix.`) };
+      return { ...l, productId: l.productId!, rate: p.vat_rate as number, cost: costOf(d, l, p.vat_rate) ?? fail(`Ligne ${i + 1} : complétez le prix.`) };
     });
     if (input.action === 'order') {
       const r = saveOrder(ctx, { id: `${input.id}-commande`, supplierId, note: d.number ? `Devis ${d.number}` : '', lines: priced.map((l, i) => ({ productId: l.productId, unitId: l.unitId, qty: l.qty || fail(`Ligne ${i + 1} : complétez la quantité.`), unitCost: l.cost })) });
       return { number: r.number, orderId: r.id };
     }
+    const invoice = d.kind === 'invoice';
+    const checks = checkTotals(d);
+    if (invoice && !checks.ok) fail(checks.problems.join(' '));
+    const amounts = receiptAmounts(d, l => priced.find(p => p.productId === l.productId)?.rate ?? 0);
+    if (!Number.isSafeInteger(amounts.total) || amounts.total > 1e12) fail('Montant de réception trop élevé.');
     const taken = new Set<number>();
     const goods = priced.flatMap((l, i) => {
       if (l.delivered == null) fail(`Ligne ${i + 1} : indiquez la quantité livrée, 0 si rien n'est arrivé.`);
       if (!l.delivered) return [];
-      const factor = l.unitId ? this.db.get('SELECT factor FROM product_units WHERE id = ?', l.unitId)?.factor : 1000;
-      const ol = d.orderId ? this.db.all('SELECT * FROM purchase_order_lines WHERE order_id = ? AND product_id = ?', d.orderId, l.productId).find(o => !taken.has(o.id)) : undefined;
+      const { factor, name } = unitOf(ctx, l.productId, l.unitId);
+      if (factor !== (l.countedFactor ?? 1000)) fail(`Ligne ${i + 1} : conditionnement modifié. Recomptez les articles.`, 'pack', 409);
+      const candidates = d.orderId ? this.db.all('SELECT * FROM purchase_order_lines WHERE order_id = ? AND product_id = ? AND factor = ? AND unit_name = ? ORDER BY id',
+        d.orderId, l.productId, factor, name).filter(o => !taken.has(o.id) && o.received < o.qty) : [];
+      const exact = candidates.filter(o => o.unit_cost === l.cost);
+      const ol = exact.length === 1 ? exact[0] : candidates[0];
+      if (candidates.length > 1 && exact.length !== 1) fail(`Ligne ${i + 1} : plusieurs lignes de commande possibles. Vérifiez le prix.`);
       if (ol) taken.add(ol.id);
-      if (ol && ol.factor !== factor) fail(`Ligne ${i + 1} : la commande est en ${ol.unit_name}. Choisissez la même unité.`);
-      return [{ productId: l.productId, unitId: l.unitId, orderLineId: ol?.id ?? null, qty: l.delivered!, unitCost: l.cost, vatRate: l.vat, locationId: l.locationId ?? fail(`Ligne ${i + 1} : choisissez où ranger l'article.`) }];
+      const { net, gross, rate } = amounts.lines[i]!;
+      return [{ productId: l.productId, unitId: l.unitId, orderLineId: ol?.id ?? null, qty: l.delivered, unitCost: l.cost,
+        vatRate: rate, reviewed: { net, gross, factor }, locationId: l.locationId ?? fail(`Ligne ${i + 1} : choisissez où ranger l'article.`) }];
     });
     if (!goods.length) fail("Rien n'est arrivé : gardez le document sans réception.");
     const opId = `${input.id}-reception`;
-    const r = receive(ctx, { id: opId, supplierId, orderId: d.orderId, docNumber: d.number, extraCost: 0, stamp: d.totals.stamp ?? 0, lines: goods });
+    const review = invoice ? [
+      ...(!d.orderId ? ['Facture sans commande approuvée.'] : []),
+      ...this.gaps(d, 'receive'),
+      ...(d.lines.some(l => l.skip) ? ['Lignes ignorées sur la facture.'] : []),
+      ...(amounts.total !== d.totals.ttc ? [`Reçu ${formatMoney(amounts.total)} sur ${formatMoney(d.totals.ttc!)} facturés.`] : []),
+    ] : [];
+    const r = receive(ctx, { id: opId, review, supplierId, orderId: d.orderId, docNumber: d.number, extraCost: 0, stamp: d.totals.stamp ?? 0, lines: goods });
     if (r.pending) return { number: null, pendingId: this.db.get(`SELECT id FROM pending_receipts WHERE input ->> '$.id' = ?`, opId)!.id };
     return { number: r.number, receiptId: r.id! };
   }
-  private learn(ctx: Ctx, d: Draft) {
-    for (const l of d.lines) if (l.productId && !l.skip) for (const key of keysOf(l))
-      this.db.run('INSERT OR REPLACE INTO supplier_codes VALUES (?,?,?,?,?,?)', d.supplierId, key, l.productId, l.unitId, now(), ctx.user.id);
-  }
-
   /** Throws a draft away, with its photos. */
   dismiss(ctx: Ctx, id: number) {
     allowed(ctx);
@@ -333,4 +376,4 @@ export class Documents {
   }
 }
 export type DocumentDetail = ReturnType<Documents['detail']>;
-export type DocumentRow = ReturnType<Documents['list']>[number] & { id: number; at: string; status: string; number: string; supplier: string | null; user: string; reading: number };
+export type DocumentRow = ReturnType<Documents['list']>[number] & { id: number; at: string; status: string; number: string; supplier: string | null; user: string; reading: number; approval: string | null; receiptNumber: string | null };

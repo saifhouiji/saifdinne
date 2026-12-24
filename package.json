@@ -41,6 +41,7 @@
     "jsbarcode": "^3.12.3",
     "lucide-react": "^1.95.0",
     "oxlint": "^1.99.0",
+    "pdfjs-dist": "^5.4.624",
     "playwright": "1.63.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

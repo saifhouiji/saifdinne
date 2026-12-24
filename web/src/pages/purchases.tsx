@@ -1,6 +1,6 @@
 import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { lineTotal } from '../../../shared/units.ts';
 import type { Permission } from '../../../shared/permissions.ts';
 import { post, uid, useApi, useProducts, type Product, type Row } from '../api.ts';
@@ -56,8 +56,10 @@ function PendingReceipts() {
   const { data } = useApi<Row[]>('/receipts/pending');
   const { run, busy } = useAction();
   const decide = (id: number, approve: boolean) => run(async () => { const r = await post(`/receipts/${id}/decide`, { approve }); toast(approve ? `Réception ${r.number} enregistrée` : 'Réception refusée'); });
-  return <>{data?.map(r => <section className="sheet" key={r.id}><header><h2>Réception à valider, {r.order}</h2><span className="sub">{r.supplier}, {r.user}, {dateTime(r.at)}{r.doc_number && `, document ${r.doc_number}`}</span></header>
-    <div className="body">{r.reasons.map((x: string) => <p key={x} className="warn">{x}</p>)}<p className="sub">Le stock et la dette ne changent pas avant la décision.</p></div>
+  return <>{data?.map(r => <section className="sheet" key={r.id}><header><h2>Réception à valider · {r.order ?? 'Sans commande'}</h2><span className="sub">{r.supplier}, {r.user}, {dateTime(r.at)}{r.doc_number && `, document ${r.doc_number}`}</span></header>
+    <div className="body">{r.documentId && <div className="split"><Link to={`/achats/documents/${r.documentId}`}>Vérifier le document original</Link>
+      {r.total != null && <strong>À comptabiliser · {dt(r.total)}</strong>}</div>}
+      {r.reasons.map((x: string, index: number) => <p key={index} className="warn">{x}</p>)}<p className="sub">Le stock et la dette ne changent pas avant la décision.</p></div>
     <div className="scroll"><table><tbody>{r.lines.map((l: Row, i: number) => <tr key={i}><td>{l.product}</td><td><Loc code={l.location} /></td><td className="r">{qu(l.qty, l.unit)}{l.ordered != null && <span className="sub">commandé {qt(l.ordered)}, déjà reçu {qt(l.received)}</span>}</td>{l.unitCost != null && <td className="r">{dt(l.unitCost)}{l.orderCost != null && l.orderCost !== l.unitCost && <span className="sub">prévu {dt(l.orderCost)}</span>}</td>}</tr>)}</tbody></table></div>
     {can('purchases.approve') && <div className="body actions"><button disabled={busy} onClick={() => { if (confirm('Refuser cette réception ? Les articles livrés ne seront pas ajoutés au stock.')) decide(r.id, false); }}>Refuser</button><button className="primary" disabled={busy} onClick={() => decide(r.id, true)}>Valider la réception</button></div>}</section>)}</>;
 }

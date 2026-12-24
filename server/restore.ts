@@ -4,9 +4,9 @@
  *   npm run restore -- <file>       restores one; the replaced database is kept beside it
  */
 import { existsSync, mkdirSync, readdirSync, renameSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import Database from 'better-sqlite3';
-import { paths, snapshot } from './backup.ts';
+import { paths, photosOf, snapshot } from './backup.ts';
 
 const { file, dir } = paths();
 const stop = (message: string): never => { console.error(message); process.exit(1); };
@@ -23,7 +23,10 @@ if (existsSync(file) && inUse()) stop("Rackwell utilise encore la base. Arrêtez
 mkdirSync(dirname(file), { recursive: true });
 const incoming = `${file}.restauration`;
 // Checked before anything is moved: a damaged backup never replaces the current data.
-await snapshot(source, incoming).catch(e => stop(`Cette sauvegarde ne peut pas être utilisée : ${e.message}`));
+const pages = photosOf(file);
+const from = [join(dirname(source), basename(pages)), join(dirname(source), 'rackwell-documents')];
+if (process.argv[3]) from.unshift(resolve(process.argv[3]));
+await snapshot(source, incoming, { from, to: pages, restore: true }).catch(e => stop(`Cette sauvegarde ne peut pas être utilisée : ${e.message}`));
 const aside = `${file}.remplacee-${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}`;
 for (const end of ['', '-wal', '-shm']) if (existsSync(file + end)) renameSync(file + end, aside + end);
 renameSync(incoming, file);

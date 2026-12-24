@@ -10,7 +10,7 @@ export interface Totals { ht: number | null; vat: number | null; stamp: number |
 export interface DocLine {
   ref: string; label: string; qty: number | null; /** Price of one unit of the paper after its discount, before VAT unless the document is `ttc`. */ price: number | null; amount: number | null; vat: number | null;
   page: number | null; box: Box | null;
-  productId: number | null; unitId: number | null; /** Counted at the door. */ delivered: number | null; locationId: number | null; skip: boolean;
+  productId: number | null; unitId: number | null; countedFactor?: number | null; /** Counted at the door. */ delivered: number | null; locationId: number | null; skip: boolean;
 }
 export interface Draft {
   kind: DocKind | null; /** True: written by this shop for a customer. False: by a supplier. Null: nobody said yet. */ own: boolean | null;
@@ -60,6 +60,16 @@ export function checkTotals(d: Draft): { ok: boolean; problems: string[] } {
     const own = [...Map.groupBy(d.lines, l => l.vat!)].reduce((a, [rate, ls]) => { const s = ls.reduce((x, l) => x + l.amount!, 0); return a + (d.ttc ? s - withoutVat(s, rate) : withVat(s, rate) - s); }, 0);
     if (!near(own, vat, n + 2)) problems.push(`La TVA des lignes fait ${formatMoney(own)}, le papier dit ${formatMoney(vat)}.`);
   }
+  if (d.kind === 'invoice' && d.own === false && !d.receiptId) {
+    if (!d.number.trim()) problems.push('Indiquez le numéro de la facture.');
+    if (ttc == null) problems.push('Saisissez le montant TTC de la facture.');
+    if (d.lines.some(l => l.vat == null && !l.skip)) problems.push('Confirmez la TVA de chaque article, même à 0 %.');
+    if (!bad && ttc != null && n && d.lines.every(l => l.vat != null && !l.skip)) {
+      const expected = receiptAmounts(d, () => 0, true);
+      if (expected.total !== ttc || (ht != null && expected.ht !== ht) || (vat != null && expected.total - expected.ht - (stamp ?? 0) !== vat))
+        problems.push('Les montants calculés pour la facture diffèrent du papier. Vérifiez les prix et les taxes.');
+    }
+  }
   return { ok: !problems.length, problems };
 }
 
@@ -78,4 +88,26 @@ export function resembling<P extends { name: string; search: string; active: boo
     const same = [...sizes].filter(w => text.has(w)).length;
     return { p, score: hits / names.length < 0.5 ? 0 : hits / names.length + same * 0.5 - Math.abs(own.length - asked.length) * 0.02 };
   }).filter(x => x.score > 0).sort((a, b) => b.score - a.score).slice(0, limit).map(x => x.p);
+}
+
+/** Keep prices in their original tax basis until the entire line has been
+ * extended. Allocate group rounding by differences of cumulative sums. */
+export function receiptAmounts(d: Draft, fallback: (line: DocLine) => number, invoiced = false) {
+  const sums = new Map<number, number>();
+  let total = d.totals.stamp ?? 0, ht = 0;
+  const lines = d.lines.filter(l => !l.skip).map(l => {
+    const qty = (invoiced ? l.qty : l.delivered) ?? 0;
+    const rate = l.vat ?? fallback(l);
+    const raw = qty && qty === l.qty && l.amount != null && l.price != null && multiplies(qty, l.price, l.amount)
+      ? l.amount : lineTotal(qty, l.price ?? 0);
+    const prev = sums.get(rate) ?? 0;
+    const end = prev + raw;
+    sums.set(rate, end);
+    const net = d.ttc ? withoutVat(end, rate) - withoutVat(prev, rate) : raw;
+    const gross = d.ttc ? raw : withVat(end, rate) - withVat(prev, rate);
+    total += gross;
+    ht += net;
+    return { net, gross, rate };
+  });
+  return { total, ht, lines };
 }

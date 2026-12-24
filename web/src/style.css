@@ -191,3 +191,18 @@ dialog > header { display: flex; justify-content: space-between; align-items: ce
   .paper th { color: #000; } .paper table { margin: 8px 0; } .paper td, .paper th { padding: 3px 4px; } .paper.ticket td:first-child, .paper.ticket th:first-child { padding-left: 0; } .paper.ticket td:last-child, .paper.ticket th:last-child { padding-right: 0; } .paper .center { text-align: center; } .paper .big { font-size: 1.35em; font-weight: 700; } .paper .split { display: flex; justify-content: space-between; gap: 20px; } .paper tr { break-inside: avoid; }
   .tag { width: 50mm; height: 30mm; padding: 1.5mm 2mm; overflow: hidden; break-after: page; display: flex; flex-direction: column; justify-content: space-between; font-size: 9px; line-height: 1.15; } .tag:last-child { break-after: auto; } .tag b { font-size: 10px; } .tag .split { gap: 4px; align-items: baseline; } .tag .big { font-size: 14px; } .tag svg { width: 100%; height: 11mm; } .tag.place { align-items: center; justify-content: center; font-size: 27px; font-weight: 750; font-stretch: 80%; } .tag.place svg { height: 13mm; }
 }
+
+/* Keep the review shortcuts accessible above a long invoice. */
+.invoice-search { margin: 0 0 14px; }
+.invoice-search input { flex: 1 1 240px; min-width: 0; }
+.invoice-search select { width: auto; }
+.invoice-bar { position: sticky; top: 0; z-index: 12; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; padding: 6px 12px; margin-bottom: 12px; border: 1px solid var(--line); background: var(--sheet); border-radius: var(--r); box-shadow: 0 3px 8px #17242b0d; font-size: 14px; }
+.invoice-bar [role=status] { margin-right: auto; font-weight: 600; }
+.invoice-bar button { min-height: 34px; }
+.invoice-bar ~ .doc .doc-photos { top: 62px; max-height: calc(100dvh - 76px); }
+.review-row, #invoice-summary { scroll-margin-top: 116px; }
+.invoice-sum { display: grid; grid-template-columns: repeat(auto-fit,minmax(96px,1fr)); gap: 10px; padding: 12px; background: var(--hover); border-radius: var(--r); }
+.invoice-sum span { color: var(--quiet); font-size: 13px; display: block; }
+.invoice-sum strong { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+@media (max-width: 1000px) { .invoice-bar ~ .doc .doc-photos { max-height: 40dvh; } }
+@media (max-width: 860px) { .invoice-bar { top: 52px; font-size: 13px; gap: 4px 8px; padding: 4px 8px; } }

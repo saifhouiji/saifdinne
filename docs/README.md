@@ -88,14 +88,28 @@ In **Achats**, "Photographier un document" opens the camera of a phone, or the f
 | Quote of this shop for a customer | A quote in the counter |
 | Anything else | The photo is kept |
 
-- **Reading:** printed French text and figures. Arabic and handwriting are not read. What cannot be read stays empty, and each line shows its piece of the photo.
-- **Checks:** quantity × price, the sum of the lines, VAT and total. A difference is shown, never corrected by itself.
-- **Articles:** the first time, choose the article and its unit. When the document is confirmed, Rackwell remembers the reference and the name used by that supplier. Barcodes are recognised at once.
-- **Who wrote it:** a supplier is recognised by the telephone, tax number or name saved in its record; this shop by the telephone in Réglages.
-- **A good photo:** paper flat, whole page in the frame, no finger on the text, no reflection. A photo taken sideways can be turned and read again. PDF files are not accepted.
-- **Rights:** the photos show purchase prices, so documents need the right to receive goods and to see order prices.
+### Receive and verify
 
-The photos are in the folder `rackwell-documents` beside the database. The copy on a second disk includes them; the hourly copy on the same PC and the downloaded backup contain the drafts and receipts, not the photos.
+1. Photograph a printed French document or use **Importer un PDF**. One PDF represents one invoice, up to 10 pages and 20 MB. The browser renders the pages separately and sends images to the Rackwell server. Keep the original PDF separately. Check page count and order before receipt. If transfer stops, reopen the draft and add missing pages.
+2. Check the supplier, invoice number, HT/TTC mode and each amount against the paper. Use **À vérifier** to jump to the next incomplete line. When changing supplier, check matches and count again. Correct a misread quantity manually. A typed change is saved before internal navigation. If saving fails, stay on the page and retry. Reloading discards local changes.
+3. For an invoice, confirm each VAT rate, including zero, and supply the TTC total. The calculation uses integer millimes, adds the stamp once and rounds at the tax-group level. A discrepancy on a complete invoice blocks receipt. Do not invent a tax rate just to clear a warning.
+4. Choose **Déjà reçue** to attach an invoice to a delivery recorded earlier, even if the image has no readable rows. This preserves the existing receipt and balance. Review any amount difference separately. A supplier number already attached, pending or received cannot start a second receipt. Use the complete printed reference including any series and year.
+5. For a new delivery, count what arrived, check packs and storage locations, and compare the paper and received totals in **Bilan avant validation**. A change to a counted pack requires a recount. A partial receipt posts only the value of the counted goods and the entered stamp. Preserve claims for the missing goods separately.
+6. Confirm the summary. Employees without approval rights submit unordered or disputed invoices for approval. The responsible user can inspect the original invoice from **Achats**. Pending and rejected requests leave stock and debt unchanged. Rejected requests can be reopened. Supplier matches are learned only after posting.
+
+Document photos require receiving and purchase price visibility. The document list searches the 200 most recent results, prioritizing open drafts. The product stock projection is indicative while other terminals are selling.
+
+### Optional assistance for handwriting and Arabic
+
+The default reader remains Tesseract for printed French. For an experimental second reading, install Ollama and a locally installed, image-capable model that supports structured responses on the Rackwell server. Configure Ollama for local-only processing and set `RACKWELL_INVOICE_MODEL` to that model's installed name in the Rackwell process environment. Restart Rackwell. Leave the variable unset to disable the feature. No model is downloaded by Rackwell.
+
+Select **Lecture IA** for one page. Rackwell submits the saved image to the loopback Ollama service on port 11434. Verify the proposed lines, language, decimal placement and tax basis. **Copier au brouillon** replaces the selected page's rows after confirmation and preserves completed header fields. Choose the article, unit and location again and recount. The suggestion carries no stock, supplier, approval or payment instructions. An unavailable model leaves the existing draft intact. Test real handwriting and mixed-language documents on the shop computer before relying on suggestions.
+
+### Recover invoice evidence
+
+Local daily snapshots and the optional second disk each store the referenced images in a sibling folder named after the active database, normally `rackwell-documents`. The browser download contains only the database. Keep both the database and folder when moving a backup. Images may be shared by multiple snapshots and are retained independently of the 30-day database rotation.
+
+With Rackwell stopped, run `npm run restore -- path/to/backup.db`. If the folder has moved, add its path as the second argument. Restore verifies image contents against their filenames and stops before replacing the active database if a referenced image is missing or damaged. Use a fresh destination for a recovery drill, then check sample photos, stock and supplier balances.
 
 ## When the main PC does not answer
 
@@ -127,7 +141,7 @@ These are starting values, chosen so that the shop can work. The owner should co
 
 ## Not included
 
-Reservations, serial numbers and warranties, online access, several shops, Arabic screens, camera scanning, and AI features. [Decisions](decisions.md) explains the main choices.
+Reservations, serial numbers and warranties, online access, several shops, Arabic screens, camera barcode scanning and automated multi-receipt reconciliation. [Decisions](decisions.md) explains the main choices.
 
 ## Development
 
