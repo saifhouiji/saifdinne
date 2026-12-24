@@ -11,7 +11,7 @@ export interface Totals { ht: number | null; vat: number | null; stamp: number |
 /** One line of the paper, with the article it means here. Empty fields were not readable: they are never guessed. */
 export interface DocLine {
   ref: string; label: string; qty: number | null; /** Price of one unit of the paper after its discount, before VAT unless the document is `ttc`. */ price: number | null; amount: number | null; vat: number | null;
-  page: number | null; box: Box | null;
+  page: number | null; box: Box | null; uncertain?: boolean;
   productId: number | null; unitId: number | null; countedFactor?: number | null; /** Counted at the door. */ delivered: number | null; locationId: number | null; skip: boolean;
 }
 export interface Draft {
@@ -94,18 +94,44 @@ export function provenCharges(d: Draft, amounts: number[]): Charges | null {
 /** Price before VAT of one unit of the paper, as purchases are recorded. */
 export const costOf = (d: Draft, l: DocLine, productVat: number) => (l.price == null ? null : d.ttc ? withoutVat(l.price, l.vat ?? productVat) : l.price);
 
-const words = (t: string) => normalize(t).replace(/[^\p{L}\p{N}.x/]+/gu, ' ').split(' ').map(w => w.replace(/^[.x/]+|[./]+$/g, '')).filter(w => w.length > 1 || /\d/.test(w));
-/** Articles whose name resembles the words of the paper, best first. An article with another size is left out: 4x40 is not 4x70. */
-export function resembling<P extends { name: string; search: string; active: boolean }>(products: P[], label: string, limit = 3): P[] {
-  const asked = [...new Set(words(label))], sizes = new Set(asked.filter(w => /\d/.test(w))), names = asked.filter(w => !/\d/.test(w) && w.length > 2);
+const words = (t: string) => normalize(t).replace(/(\d)\s*(mm²|mm|cm|kg|ml|m|v|w)(?![\p{L}\d])/gu, '$1 $2')
+  .replace(/[^\p{L}\p{N}.x/]+/gu, ' ').split(' ').map(w => w.replace(/^[.x/]+|[./]+$/g, '')).filter(Boolean);
+const measures = new Set(['mm²', 'mm', 'cm', 'kg', 'ml', 'm', 'v', 'w']);
+const sizesOf = (tokens: string[]) => tokens.filter(w => /\d/.test(w));
+const unitsOf = (tokens: string[]) => tokens.filter((w, i) => measures.has(w) && i && /\d/.test(tokens[i - 1]!));
+type Searchable = { name: string; search: string; active: boolean };
+// Reuse the tokenisation of the same catalogue across every line on the invoice.
+const tokens = new WeakMap<Searchable, { own: string[]; text: string[]; sizes: string[]; units: string[] }>();
+function tokensOf(p: Searchable) {
+  const cached = tokens.get(p);
+  if (cached) return cached;
+  const own = words(p.name);
+  const entry = { own, text: words(p.search), sizes: sizesOf(own), units: unitsOf(own) };
+  tokens.set(p, entry);
+  return entry;
+}
+
+/** All explicit sizes need to agree. A common length alone cannot identify a screw. */
+export function resembling<P extends Searchable>(products: P[], label: string, limit = 3): P[] {
+  const parts = words(label), asked = [...new Set(parts)], sizes = sizesOf(asked), units = unitsOf(parts);
+  const key = normalize(label);
+  const names = asked.filter(w => !/\d/.test(w) && w.length > 2 && !measures.has(w));
   if (!names.length) return [];
-  return products.filter(p => p.active).map(p => {
-    const own = words(p.name), text = new Set(words(p.search));
-    if (sizes.size && own.some(w => /\d/.test(w)) && !own.filter(w => /\d/.test(w)).some(w => sizes.has(w))) return { p, score: 0 };
-    const hits = names.filter(w => text.has(w) || (w.length > 3 && [...text].some(t => t.length > 3 && (t.startsWith(w) || w.startsWith(t))))).length;
-    const same = [...sizes].filter(w => text.has(w)).length;
-    return { p, score: hits / names.length < 0.5 ? 0 : hits / names.length + same * 0.5 - Math.abs(own.length - asked.length) * 0.02 };
-  }).filter(x => x.score > 0).sort((a, b) => b.score - a.score).slice(0, limit).map(x => x.p);
+  const matches: { p: P; score: number }[] = [];
+  for (const p of products) {
+    if (!p.active) continue;
+    const t = tokensOf(p);
+    if (t.sizes.length && sizes.some(w => !t.sizes.includes(w))) continue;
+    if (t.units.length && units.some(u => !t.units.includes(u))) continue;
+    if (units.length && t.units.length && parts.some((w, i) => measures.has(w) && i > 0 && /\d/.test(parts[i - 1]!) &&
+      !t.own.some((v, j) => v === w && t.own[j - 1] === parts[i - 1]))) continue;
+    const hits = names.filter(w => t.text.includes(w) || (w.length > 3 && t.text.some(x => x.length > 3 && (x.startsWith(w) || w.startsWith(x))))).length;
+    if (hits * 2 < names.length) continue;
+    const same = sizes.filter(w => t.text.includes(w)).length;
+    const exact = normalize(p.name) === key;
+    matches.push({ p, score: Number(exact) * 10 + hits / names.length + same * 0.5 - Math.abs(t.own.length - asked.length) * 0.02 });
+  }
+  return matches.sort((a, b) => b.score - a.score).slice(0, limit).map(x => x.p);
 }
 
 /** Keep prices in their original tax basis until the entire line has been

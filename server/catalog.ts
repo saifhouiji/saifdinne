@@ -6,7 +6,7 @@ import { move, place } from './stock.ts';
 
 export interface UnitInput { id?: number; name: string; factor: number; price: number | null; proPrice: number | null }
 export interface ProductInput {
-  id?: number; sku?: string; name: string; category: string; brand: string; specs: string; synonyms: string; baseUnit: string;
+  fromInvoice?: boolean; id?: number; sku?: string; name: string; category: string; brand: string; specs: string; synonyms: string; baseUnit: string;
   price: number; proPrice: number | null; vatRate: number; minStock: number; maxStock: number; defaultLocationId: number | null;
   active: boolean; units: UnitInput[]; barcodes: { code: string; unitId?: number | null; unitName?: string | null }[];
 }
@@ -71,6 +71,13 @@ export function saveProduct(ctx: Ctx, input: ProductInput) {
   const { db } = ctx;
   return db.tx(() => {
     const old = input.id ? db.get('SELECT * FROM products WHERE id = ?', input.id) ?? fail('Article introuvable.', 'not_found', 404) : null;
+    if (input.fromInvoice && !old) {
+      // The other counter may have created the same article since this document was opened.
+      const name = normalize(input.name), unit = normalize(input.baseUnit);
+      const same = db.all<{ name: string; base_unit: string; sku: string }>('SELECT name, base_unit, sku FROM products WHERE active = 1')
+        .find(p => normalize(p.name) === name && normalize(p.base_unit) === unit);
+      if (same) fail(`Cet article existe déjà (${same.sku}). Rechargez les articles ou précisez la variante.`, 'duplicate', 409);
+    }
     const mayPrice = can(ctx, 'prices.write');
     // Without the price permission, prices keep their stored value (0 = "à définir" for a new article).
     const price = mayPrice ? input.price : old?.price ?? 0;

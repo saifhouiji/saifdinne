@@ -1,3 +1,4 @@
+import { renderSVG } from 'uqr';
 import JsBarcode from 'jsbarcode';
 import { useEffect, useRef } from 'react';
 import type { Product, Row, Settings } from './api.ts';
@@ -60,9 +61,16 @@ export function tagCode(product: Product, unitId: number | null) {
   const own = product.barcodes.filter(b => b.unitId === unitId).map(b => b.code);
   return own.find(c => codeKey(c) !== codeKey(product.sku)) ?? own[0] ?? (unitId ? null : product.sku);
 }
-export function ProductTags({ product, unitId, copies }: { product: Product; unitId: number | null; copies: number }) {
+export function ProductTags({ product, unitId, copies, qr = false }: { product: Product; unitId: number | null; copies: number; qr?: boolean }) {
   const code = tagCode(product, unitId)!, price = listPrice(product, unitId, false);
   const unit = product.units.find(u => u.id === unitId);
+  if (qr) {
+    const src = 'data:image/svg+xml,' + encodeURIComponent(renderSVG(code));
+    return <>{Array.from({ length: copies }, (_, i) => <div className="tag qr-tag" key={i}>
+      <img src={src} alt={code} /><div><b>{product.name}</b><div>{unit?.name ?? product.baseUnit}</div>
+        <div className="big">{price ? dt(price) : ''}</div><div>{code}</div></div>
+    </div>)}</>;
+  }
   return <>{Array.from({ length: copies }, (_, i) => <div className="tag" key={i}><b>{product.name}</b><Barcode code={code} /><div className="split"><span>{code}</span><span>{unit?.name ?? product.baseUnit}</span><span className="big">{price ? dt(price) : ''}</span></div></div>)}</>;
 }
 export function LocationTags({ codes }: { codes: string[] }) {

@@ -4,7 +4,15 @@ import { hostname, networkInterfaces } from 'node:os';
 import { generate } from 'selfsigned';
 
 /** The addresses other devices of the network can use to reach this PC. */
-export const addresses = () => Object.values(networkInterfaces()).flatMap(list => list ?? []).filter(n => n.family === 'IPv4' && !n.internal).map(n => n.address);
+export function addresses() {
+  // A restricted OS can deny interface enumeration. Local access and settings still work.
+  try {
+    return Object.values(networkInterfaces()).flatMap(list => list ?? []).filter(n => n.family === 'IPv4' && !n.internal).map(n => n.address);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).syscall !== 'uv_interface_addresses') throw e;
+    return [];
+  }
+}
 
 /**
  * Phone browsers only allow the camera on https. This certificate is made on this PC and kept beside

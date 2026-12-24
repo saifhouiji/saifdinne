@@ -7,9 +7,41 @@ let queue: Promise<unknown> = Promise.resolve();
 
 /** Reads one page at a time, in its own thread, so that the counter stays fast. The engine is let go when nothing is left to read. */
 export function readPhoto(photo: Buffer): Promise<Reading> {
+  return enqueue(async () => {
+    const s = await scan(photo);
+    const page = pageOf(s);
+    return { ...markUncertain(readPage(page), page), across: s.across };
+  });
+}
+
+// A low word score flags a figure for human review, never a probability or an automatic correction.
+export function markUncertain(reading: Reading, page: Page) {
+  const weak = page.words.filter(w => w.confidence < 75 && /\d/.test(w.text));
+  for (const l of reading.lines) {
+    const { x0, x1, y0, y1 } = l.box;
+    if (weak.some(w => {
+      const x = (w.x0 + w.x1) / (2 * page.width), y = (w.y0 + w.y1) / (2 * page.height);
+      return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+    })) l.uncertain = true;
+  }
+  return reading;
+}
+
+export interface Selection { top: number; bottom: number; vision: boolean }
+
+export function readStrip(photo: Buffer, area: Selection) {
+  return enqueue(async () => {
+    const s = await scan(photo, area);
+    if (s.crop) return { crop: s.crop, text: '', lines: [] };
+    const { text, lines } = readPage(pageOf(s));
+    return { crop: null, text: text.slice(0, 500), lines };
+  });
+}
+
+function enqueue<T>(read: () => Promise<T>) {
   const job = queue.then(async () => {
     clearTimeout(idle);
-    try { const s = await scan(photo); return { ...readPage(pageOf(s)), across: s.across }; }
+    try { return await read(); }
     catch (e) { await stopReading(); throw e; }
     finally { idle = setTimeout(stopReading, 120_000).unref(); }
   });
@@ -23,14 +55,14 @@ export async function stopReading() {
   await old?.terminate();
 }
 
-function scan(photo: Buffer) {
+function scan(photo: Buffer, area?: Selection) {
   const worker = engine ??= new Worker(new URL('./ocr-worker.ts', import.meta.url));
   return new Promise<Scan>((yes, no) => {
     const answer = (m: { result?: Scan; error?: string }) => { quiet(); if (m.result) yes(m.result); else no(new Error(m.error)); };
     const broken = (e: unknown) => { quiet(); no(e instanceof Error ? e : new Error('Lecture interrompue.')); };
     const quiet = () => { worker.off('message', answer); worker.off('error', broken); worker.off('exit', broken); };
     worker.on('message', answer); worker.on('error', broken); worker.on('exit', broken);
-    worker.postMessage(photo);
+    worker.postMessage({ photo, area });
   });
 }
 

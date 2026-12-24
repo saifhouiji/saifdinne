@@ -16,7 +16,7 @@ export default function Plan() {
   const { data: plan, error } = useApi<{ sites: Row[]; racks: Rack[]; locations: Place[] }>('/layout');
   const { data: products } = useProducts();
   const [params, setParams] = useSearchParams();
-  const [mode, setMode] = useState<'2d' | '3d'>('2d');
+  const [mode, setMode] = useState<'2d' | '3d'>(params.get('vue') === '3d' ? '3d' : '2d');
   const [picked, setPicked] = useState<number | null>(null);
   const [rackId, setRackId] = useState<number | null>(null);
   const [cell, setCell] = useState<number | null>(null);
@@ -32,8 +32,9 @@ export default function Plan() {
   }, [products]);
   if (!plan || !products) return <Page title="Plan"><Loading error={error} /></Page>;
 
-  const hits = new Set(product?.stock.map(s => s.locationId));
-  const siteId = picked ?? product?.stock[0]?.siteId ?? plan.sites[0]!.id;
+  const target = plan.locations.find(l => l.id === Number(params.get('emplacement')));
+  const hits = new Set(target ? [target.id] : product?.stock.map(s => s.locationId));
+  const siteId = picked ?? target?.siteId ?? product?.stock[0]?.siteId ?? plan.sites[0]!.id;
   const site = plan.sites.find(s => s.id === siteId)!;
   const racks = plan.racks.filter(r => r.site_id === siteId);
   const places = plan.locations.filter(l => l.siteId === siteId);
@@ -49,7 +50,7 @@ export default function Plan() {
     <button onClick={() => setSiteForm(true)}>Dimensions</button>{mode === '2d' && racks.length > 0 && <button aria-pressed={editing} onClick={() => setEditing(!editing)}>{editing ? 'Terminer' : 'Déplacer les rayons'}</button>}
     <button className="primary" onClick={() => setForm({ site_id: siteId, code: '', name: '', x: 50, y: 50, width: 300, depth: 50, height: 200, rotation: 0, bays: 3, levels: 4 })}>Ajouter un rayon</button></>}>
     <Tabs value={String(siteId)} onChange={v => { setPicked(Number(v)); setRackId(null); setCell(null); }} items={plan.sites.map(s => [String(s.id), s.name])} />
-    <div className="toolbar" style={{ maxWidth: 720 }}>{product ? <div className="notice" style={{ margin: 0, flex: 1 }}><b>{product.name}</b> {product.stock.length ? product.stock.map(s => <span key={s.locationId}><Loc code={s.code} /> {qu(s.qty, product.baseUnit)} </span>) : "n'a pas de stock enregistré"} <button className="link" onClick={() => setParams({})}>Effacer</button></div> : <ProductPicker products={products} placeholder="Où est cet article ?" onPick={p => { setParams({ article: String(p.id) }); setPicked(null); setRackId(null); setCell(null); }} />}
+    <div className="toolbar" style={{ maxWidth: 720 }}>{product ? <div className="notice" style={{ margin: 0, flex: 1 }}><b>{product.name}</b> {target ? <>Emplacement indiqué <Loc code={target.code} /></> : product.stock.length ? product.stock.map(s => <span key={s.locationId}><Loc code={s.code} /> {qu(s.qty, product.baseUnit)} </span>) : "n'a pas de stock enregistré"} <button className="link" onClick={() => setParams({})}>Effacer</button></div> : <ProductPicker products={products} placeholder="Où est cet article ?" onPick={p => { setParams({ article: String(p.id) }); setPicked(null); setRackId(null); setCell(null); }} />}
       <div className="actions"><button aria-pressed={mode === '2d'} className={mode === '2d' ? 'primary' : ''} onClick={() => setMode('2d')}>2D</button><button aria-pressed={mode === '3d'} className={mode === '3d' ? 'primary' : ''} onClick={() => { setMode('3d'); setEditing(false); }}>3D</button></div></div>
     <div className="plan">
       <div className="floor">

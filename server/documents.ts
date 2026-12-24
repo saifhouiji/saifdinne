@@ -8,7 +8,7 @@ import { sameCodes } from '../shared/codes.ts';
 import { formatMoney, formatQty, lineTotal, normalize, withVat } from '../shared/units.ts';
 import { audit, can, fail, need, now, once, settings, type Ctx, type Db, type Row } from './db.ts';
 import { suggestInvoice, visionModel } from './invoice-vision.ts';
-import { jpegSize, readPhoto, stopReading } from './ocr.ts';
+import { jpegSize, readPhoto, readStrip, stopReading } from './ocr.ts';
 import { receive, saveOrder, seesOrderPrices, unitOf } from './purchases.ts';
 import type { Reading } from './reading.ts';
 import { saveDraft } from './sales.ts';
@@ -70,8 +70,24 @@ export class Documents {
     return suggestion;
   }
 
+  /** A selection only returns a proposal. It never writes to the draft or changes the page. */
+  async strip(ctx: Ctx, id: number, input: { version: number; pageId: number; top: number; bottom: number; vision: boolean }) {
+    allowed(ctx);
+    const { version, pageId, vision } = input;
+    this.current(id, version);
+    const page = this.db.get('SELECT file FROM document_pages WHERE id = ? AND document_id = ?', pageId, id)
+      ?? fail('Page introuvable.', 'not_found', 404);
+    if (vision && !visionModel()) fail('La lecture manuscrite locale est désactivée.');
+    const image = readFileSync(this.photo(ctx, page.file));
+    const result = await readStrip(image, input).catch(() => fail('Lecture impossible. Ajustez la zone ou ajoutez la ligne à la main.'));
+    const lines = result.crop ? (await suggestInvoice(result.crop)).lines : result.lines;
+    this.current(id, version);
+    audit(ctx, 'read', 'document', id, { pageId, strip: true, model: vision ? visionModel() : 'OCR' });
+    return { text: result.text, count: lines.length, line: lines.length === 1 ? lines[0] : null };
+  }
+
   /** Keeps the photo, and reads it in the background. The same photo sent twice is the same document. */
-  addPage(ctx: Ctx, input: { id: string; documentId: number | null; photo: Buffer }): { id: number; known: boolean } {
+  addPage(ctx: Ctx, input: { id: string; documentId: number | null; photo: Buffer; manual?: boolean }): { id: number; known: boolean } {
     allowed(ctx);
     if (!jpegSize(input.photo)) fail("Cette photo n'est pas lisible. Reprenez-la.");
     const file = this.store(input.photo);
@@ -85,10 +101,13 @@ export class Documents {
       let id = input.documentId;
       if (id) this.open(id);
       else {
-        id = this.db.insert('INSERT INTO documents (at, user_id, draft) VALUES (?,?,?)', now(), ctx.user.id, JSON.stringify(emptyDraft()));
+        id = this.db.insert('INSERT INTO documents (at, user_id, draft) VALUES (?,?,?)', now(), ctx.user.id, JSON.stringify(input.manual ? { ...emptyDraft(), kind: 'invoice', own: false } : emptyDraft()));
         audit(ctx, 'create', 'document', id);
       }
-      page = this.db.insert(`INSERT INTO document_pages (document_id, file, status) VALUES (?,?,'reading')`, id, file);
+      if (input.manual) {
+        this.db.insert("INSERT INTO document_pages (document_id, file, status, reading) VALUES (?,?,'read',?)", id, file, JSON.stringify({ manual: true }));
+        if (input.documentId) this.db.run('UPDATE documents SET version = version + 1 WHERE id = ?', id);
+      } else page = this.db.insert(`INSERT INTO document_pages (document_id, file, status) VALUES (?,?,'reading')`, id, file);
       return { id, known: false };
     });
     if (page) this.read(page, input.photo);
@@ -206,7 +225,7 @@ export class Documents {
     const last = this.db.all('SELECT product_id, unit_cost * 1000.0 / factor AS cost FROM receipt_lines WHERE id IN (SELECT MAX(id) FROM receipt_lines WHERE product_id IN (SELECT value FROM json_each(?)) AND unit_cost > 0 GROUP BY product_id)', ids);
     return {
       id: r.id as number, at: r.at as string, status: r.status as 'open' | 'done' | 'dismissed', version: r.version as number, user: r.user as string, draft, result, pending: (pending ?? null) as { status: string; number: string | null } | null,
-      pages: this.db.all<{ id: number; file: string; status: 'reading' | 'read' | 'failed'; across: string | null; rest: string | null }>(`SELECT id, file, status, reading ->> '$.across' AS across, reading ->> '$.rest' AS rest FROM document_pages WHERE document_id = ? ORDER BY id`, id)
+      pages: this.db.all<{ id: number; file: string; status: 'reading' | 'read' | 'failed'; manual: number; across: string | null; rest: string | null }>(`SELECT id, file, status, COALESCE(reading ->> '$.manual',0) AS manual, reading ->> '$.across' AS across, reading ->> '$.rest' AS rest FROM document_pages WHERE document_id = ? ORDER BY id`, id)
         .map(p => ({ ...p, across: p.across ? JSON.parse(p.across) as string[] : [], rest: p.rest ? JSON.parse(p.rest) as NonNullable<Reading['rest']> : [] })),
       vision: !!visionModel(),
       lastCosts: Object.fromEntries(last.map(l => [l.product_id, l.cost])) as Record<number, number>,

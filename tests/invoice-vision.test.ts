@@ -36,3 +36,19 @@ test('local vision requires opt-in and handles incomplete responses without acce
   assert.equal(s.totals.vat, 1900);
   await assert.rejects(suggestInvoice(path, async () => Response.json({ done_reason: 'length' })), /incomplète/);
 });
+
+test('local AI accepts Arabic-Indic decimal digits and receives only the selected strip', async t => {
+  const old = process.env.RACKWELL_INVOICE_MODEL;
+  t.after(() => { if (old == null) delete process.env.RACKWELL_INVOICE_MODEL; else process.env.RACKWELL_INVOICE_MODEL = old; });
+  process.env.RACKWELL_INVOICE_MODEL = 'local-test';
+  const crop = Buffer.from('strip');
+  const result = await suggestInvoice(crop, async (_url, opts) => {
+    const body = JSON.parse(String(opts!.body));
+    assert.deepEqual(body.messages[0].images, [crop.toString('base64')]);
+    assert.match(body.messages[0].content, /seule ligne/);
+    const content = JSON.stringify({ ...sample, lines: [{ ...sample.lines[0], price: '١٢٫٥٠٠', qty: '۲' }] });
+    return Response.json({ message: { content } });
+  });
+  assert.equal(result.lines[0]!.qty, 2000);
+  assert.equal(result.lines[0]!.price, 12500);
+});

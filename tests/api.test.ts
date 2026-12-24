@@ -57,3 +57,26 @@ test('invalid input is refused in French', async () => {
   assert.equal(r.status, 400);
   assert.equal(r.body.message, 'Le nom est obligatoire.');
 });
+
+test('creating a box from an invoice returns its unit, and a second counter must reuse the product', async () => {
+  const { call, admin } = await start();
+  const part = { fromInvoice: true, name: 'Écrou 8 mm', baseUnit: 'pièce', price: 250, vatRate: 19, minStock: 0, maxStock: 0,
+    units: [{ name: 'boîte', factor: 50000 }], barcodes: [{ code: 'PACK-008', unitName: 'boîte' }] };
+  const created = await call('POST', '/products', part, admin);
+  assert.equal(created.status, 200);
+  const retry = await call('POST', '/products', { ...part, name: 'ECROU  8 mm', barcodes: [] }, admin);
+  assert.equal(retry.status, 409);
+  const all = (await call('GET', '/products', undefined, admin)).body;
+  assert.equal(all.length, 1);
+  assert.equal(created.body.units[0].id, all[0].barcodes[0].unitId);
+  assert.equal(all[0].qty, 0);
+});
+
+test('a document crop requires a session and a bounded vertical region', async () => {
+  const { call, admin } = await start();
+  const area = { version: 1, pageId: 1, vision: false, top: 0.1, bottom: 0.2 };
+  assert.equal((await call('POST', '/documents/1/strip', area)).status, 401);
+  for (const bottom of [-1, 0.05, 0.1, 0.8, 2]) {
+    assert.equal((await call('POST', '/documents/1/strip', { ...area, bottom }, admin)).status, 400);
+  }
+});

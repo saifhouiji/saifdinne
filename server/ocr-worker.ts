@@ -2,13 +2,14 @@
 import { readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { parentPort } from 'node:worker_threads';
+import type { Selection } from './ocr.ts';
 import jpeg from 'jpeg-js';
 import * as ort from 'onnxruntime-web';
 import { findBoxes, spell, type Quad, type Span } from './ocr-shapes.ts';
 
 /** One line of text as it stands on the photo, with the place of each of its words. */
 export interface Strip { quad: Quad; confidence: number; words: Span[] }
-export interface Scan { width: number; height: number; strips: Strip[]; /** What is written across the page. */ across: string[] }
+export interface Scan { crop?: Uint8Array; width: number; height: number; strips: Strip[]; /** What is written across the page. */ across: string[] }
 
 // One processor is left to the counter.
 ort.env.wasm.numThreads = Math.max(1, Math.min(4, availableParallelism() - 1));
@@ -88,12 +89,27 @@ async function readAcross(p: Picture, quads: Quad[]): Promise<string[]> {
   return text(best.sort((a, b) => a.quad.y - b.quad.y));
 }
 
-async function scan(image: Uint8Array): Promise<Scan> {
-  const p = jpeg.decode(image, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: 512 });
+// Decode in the same worker as whole pages. Keep the original file and its coordinates intact.
+// A white border keeps letters at the edge of a narrow selection inside the detector.
+function excerpt(p: Picture, area: Selection): Picture {
+  const start = Math.floor(area.top * p.height), end = Math.ceil(area.bottom * p.height);
+  const pad = 24, width = p.width + 2 * pad, height = end - start + 2 * pad;
+  const data = new Uint8Array(width * height * 4).fill(255);
+  for (let y = start; y < end; y++) {
+    const offset = y * p.width * 4;
+    data.set(p.data.subarray(offset, offset + p.width * 4), ((y - start + pad) * width + pad) * 4);
+  }
+  return { data, width, height };
+}
+
+async function scan(image: Uint8Array, area?: Selection): Promise<Scan> {
+  const source = jpeg.decode(image, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: 512 });
+  const p = area ? excerpt(source, area) : source;
+  if (area?.vision) return { width: p.width, height: p.height, strips: [], across: [], crop: jpeg.encode(p, 95).data };
   const quads = await detect(p), strips = (await readStrips(p, quads.filter(q => q.h < q.w * 1.5 || q.h < p.height * 0.02))).filter(s => s.confidence >= 50 && s.words.length);
   return { width: p.width, height: p.height, strips, across: await readAcross(p, quads.filter(q => q.h >= q.w * 1.5 && q.h >= p.height * 0.02)) };
 }
 
-parentPort!.on('message', (image: Uint8Array) => {
-  scan(image).then(result => parentPort!.postMessage({ result }), e => parentPort!.postMessage({ error: String((e as Error)?.stack ?? e) }));
+parentPort!.on('message', ({ photo, area }: { photo: Uint8Array; area?: Selection }) => {
+  scan(photo, area).then(result => parentPort!.postMessage({ result }), e => parentPort!.postMessage({ error: String((e as Error)?.stack ?? e) }));
 });

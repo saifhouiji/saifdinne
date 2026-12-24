@@ -99,11 +99,15 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
   get('/products/:id/history', (ctx, r) => catalog.productHistory(ctx, num(r.params.id)));
   const price = amount.nullable().default(null);
   post('/products', z.object({
-    id: id.optional(), sku: z.string().trim().max(40).optional(), name, category: text, brand: text, specs: text, synonyms: text, baseUnit: z.string().trim().min(1).max(30),
+    fromInvoice: z.boolean().optional(), id: id.optional(), sku: z.string().trim().max(40).optional(), name, category: text, brand: text, specs: text, synonyms: text, baseUnit: z.string().trim().min(1).max(30),
     price: amount, proPrice: price, vatRate: z.number().int().min(0).max(100), minStock: amount, maxStock: amount, defaultLocationId: id.nullable().default(null), active: z.boolean().default(true),
     units: z.array(z.object({ id: id.optional(), name: z.string().trim().min(1).max(30), factor: qty, price, proPrice: price })).max(20),
     barcodes: z.array(z.object({ code: z.string().trim().max(60), unitId: id.nullable().optional(), unitName: z.string().nullable().optional() })).max(20),
-  }), (ctx, b) => catalog.saveProduct(ctx, b));
+  }), (ctx, b) => {
+    const saved = catalog.saveProduct(ctx, b);
+    if (!b.fromInvoice) return saved;
+    return { ...saved, units: ctx.db.all('SELECT id, name FROM product_units WHERE product_id = ? AND active = 1', saved.id) };
+  });
   post('/products/import', z.object({ csv: z.string().max(7e6), dryRun: z.boolean() }), (ctx, b) => catalog.importProducts(ctx, b.csv, b.dryRun));
 
   /* Stock */
@@ -147,14 +151,17 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
   const draft = z.object({
     kind: z.enum(DOC_KINDS).nullable(), own: z.boolean().nullable(), supplierId: ref, customerId: ref, number: z.string().trim().max(60), date: dueDate, ttc: z.boolean(), orderId: ref, receiptId: ref,
     totals: z.object({ ht: maybe, vat: maybe, stamp: maybe, ttc: maybe }), charges: z.object({ amount, vat: z.number().int().min(0).max(100) }).nullable().default(null), reason: z.string().max(300).default(''),
-    lines: z.array(z.object({ ref: z.string().trim().max(60), label: z.string().trim().max(200), qty: maybe, price: maybe, amount: maybe, vat: z.number().int().min(0).max(100).nullable(), page: ref, box,
+    lines: z.array(z.object({ ref: z.string().trim().max(60), label: z.string().trim().max(200), qty: maybe, price: maybe, amount: maybe, vat: z.number().int().min(0).max(100).nullable(), page: ref, box, uncertain: z.boolean().optional(),
       productId: ref, unitId: ref, countedFactor: amount.nullable().optional(), delivered: maybe, locationId: ref, skip: z.boolean() })).max(300),
   });
   get('/documents', ctx => documents.list(ctx));
   get('/documents/:id', (ctx, r) => documents.detail(ctx, num(r.params.id)));
-  large('/documents/pages')(async (req: FastifyRequest) => documents.addPage(ctxOf(req), z.object({ id: opId, documentId: ref.default(null), photo: jpeg }).parse(req.body)));
+  large('/documents/pages')(async (req: FastifyRequest) => documents.addPage(ctxOf(req), z.object({ id: opId, documentId: ref.default(null), manual: z.boolean().optional(), photo: jpeg }).parse(req.body)));
   large('/documents/pages/:id/read')(async (req: FastifyRequest) => documents.readAgain(ctxOf(req), num((req.params as any).id), z.object({ photo: jpeg.optional() }).parse(req.body)));
   post('/documents/:id', z.object({ version: id, draft }), (ctx, b, p) => documents.save(ctx, num(p.id), b.version, b.draft));
+  post('/documents/:id/strip', z.object({
+    version: id, pageId: id, top: z.number().min(0).max(1), bottom: z.number().min(0).max(1), vision: z.boolean(),
+  }).refine(b => b.bottom - b.top >= 0.005 && b.bottom - b.top <= 0.251), (ctx, b, p) => documents.strip(ctx, num(p.id), b));
   post('/documents/:id/suggest', z.object({ version: id, pageId: id }), (ctx, b, p) => documents.suggest(ctx, num(p.id), b.version, b.pageId));
   post('/documents/:id/confirm', z.object({ id: opId, version: id, action: z.enum(['receive', 'attach', 'order', 'quote', 'keep']) }), (ctx, b, p) => documents.confirm(ctx, num(p.id), b));
   post('/documents/:id/dismiss', none, (ctx, _b, p) => documents.dismiss(ctx, num(p.id)));

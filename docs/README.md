@@ -123,11 +123,25 @@ In **Achats**, "Photographier un document" opens the camera of a phone, or the f
 
 Document photos require receiving and purchase price visibility. The document list searches the 200 most recent results, prioritizing open drafts. The product stock projection is indicative while other terminals are selling.
 
+### From a handwritten invoice to stock labels
+
+1. In **Achats**, choose **Facture manuscrite** for a photo you prefer to check yourself. This keeps the original photo and starts a supplier invoice immediately, without running the whole-page reader. Use **Page manuscrite** to add another page. Printed pages and PDFs keep their normal workflow.
+2. Select **Isoler une ligne** below a photo. Tap the row and adjust the band. **Lire la zone** runs the bundled reader on just that strip. If the result is poor, choose **Saisir cette ligne à la main**. The crop stays next to the entry for comparison. You can also add a line without using the reader.
+3. For an existing row, tick only the proposed changes you accept. Changing the name or reference clears the product match. Changing a quantity or pack requires a new count. A weak numeric OCR score is a reminder to inspect the photo. The absence of a warning does not guarantee accuracy.
+4. Scan the manufacturer's code or select a matching article. For a new box, specify how many base units it contains. With no manufacturer code, Rackwell assigns a separate internal code to the new box. Creating the product saves a catalogue record immediately. Stock changes only after confirmation and any required approval.
+5. For an unassigned item choose a site. Rackwell suggests an unoccupied shelf slot, preferring a rack that already stores that category and excluding defaults and other slots selected on this invoice. Confirm physical space at the shelf. Suggestions are based on the displayed catalogue and do not reserve a place.
+6. Once posted, reopen the invoice on the PC connected to the label printer. **Rangement et étiquettes** groups the paper by article, pack and destination. Use the location link to see the indicated shelf on the 3D plan. Locations refer to this document and may differ from today's stock after a transfer.
+7. Choose Code 128 or QR, set the desired copies, and print a maximum of 200 labels per batch on 50 × 30 mm media. Zero skips a group. The QR carries the same identifier as the barcode. Only the exact unit's code is used. Resolve ambiguous codes and changed pack sizes before printing. Verify a sample with the shop's scanner.
+
+Test with a copy of the shop data. For handwriting, compare the proposed figures with a set of previously unseen supplier papers and count corrections by field. The automatic browser tests use synthetic images.
+
 ### Optional assistance for handwriting and Arabic
 
 The reader is not tied to one layout: it finds the columns by their titles and by what multiplies, so their order, a discount or VAT column, missing borders, totals above the table, till receipts and lists without prices are handled. What it did not turn into a line stays under **Texte lu**, where each row can be added to the lines with one tap.
 
 The reader inside Rackwell also reads clear handwritten figures and Latin letters, less surely than print. A note written across the page is shown under the photo. It does not read Arabic. For an experimental second reading, install Ollama and a locally installed, image-capable model that supports structured responses on the Rackwell server. Configure Ollama for local-only processing and set `RACKWELL_INVOICE_MODEL` to that model's installed name in the Rackwell process environment. Restart Rackwell. Leave the variable unset to disable the feature. No model is downloaded by Rackwell.
+
+In **Isoler une ligne**, choose **IA locale · manuscrit** to submit only the cropped strip. Verify the proposed amounts, including decimal separators. The optional model can return Latin or Arabic-Indic digits in numeric strings.
 
 Select **Lecture IA** for one page. Rackwell submits the saved image to the loopback Ollama service on port 11434. Verify the proposed lines, language, decimal placement and tax basis. **Copier au brouillon** replaces the selected page's rows after confirmation and preserves completed header fields. Choose the article, unit and location again and recount. The suggestion carries no stock, supplier, approval or payment instructions. An unavailable model leaves the existing draft intact. Test real handwriting and mixed-language documents on the shop computer before relying on suggestions.
 

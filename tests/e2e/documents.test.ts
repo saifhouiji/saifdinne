@@ -1,6 +1,7 @@
 /** From an invented paper, photographed at an angle, to stock: the real reader and the built application. Run `npm run build` first. */
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { readBarcodes, prepareZXingModule } from 'zxing-wasm/reader';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { after, before, test, type TestContext } from 'node:test';
 import { chromium, type Browser } from 'playwright';
 import { folder, freePort, start } from '../server.ts';
@@ -193,5 +194,107 @@ test('when no table is recognised, the text that was read becomes lines with one
   await line.getByLabel(/^Prix net/).click();
   assert.equal(await line.getByLabel(/^Prix net/).inputValue(), '2,500');
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/texte.png`, fullPage: true });
+  assert.deepEqual(errors, []);
+});
+
+test('mobile handwritten mode keeps the crop, counts a box, opens the right shelf and prints its own code', async t => {
+  const { page, server, errors } = await shop(t, { width: 375, height: 812 });
+  await server.post('/racks', { siteId: 1, code: 'V1', name: 'Visserie', x: 10, y: 0, width: 120, height: 150, depth: 60, rotation: 0, bays: 2, levels: 3 });
+  await page.getByRole('button', { name: 'Facture manuscrite' }).waitFor();
+  // A legible synthetic line exercises real OCR. This is not a handwriting accuracy benchmark.
+  const source = await browser.newPage({ viewport: { width: 1400, height: 1600 } });
+  await source.setContent('<body style="margin:0;display:grid;align-items:center;font:36px sans-serif"><div style="display:flex;justify-content:space-around"><span>VIS BOIS</span><span>2</span><span>10,000</span><span>20,000</span></div></body>');
+  const buffer = await source.screenshot({ type: 'jpeg', quality: 95 });
+  await source.close();
+  const pick = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Facture manuscrite' }).click();
+  await (await pick).setFiles({ name: 'papier.jpg', mimeType: 'image/jpeg', buffer });
+  await page.getByRole('heading', { name: 'Lignes (0)' }).waitFor();
+  await page.getByLabel(/^Fournisseur/).selectOption('1');
+  await page.getByLabel('Numéro du document').fill('M-001');
+  await page.getByLabel(/^Total TTC/).fill('23,800');
+  await page.getByRole('button', { name: 'Isoler une ligne' }).click();
+  const modal = page.getByRole('dialog');
+  const response = page.waitForResponse(r => r.url().endsWith('/strip'), { timeout: 50000 });
+  await modal.getByRole('button', { name: 'Lire la zone' }).click();
+  const result = await response;
+  assert.equal(result.status(), 200);
+  assert.match((await result.json()).text, /VIS|BOIS/i);
+  await modal.getByRole('button', { name: 'Saisir cette ligne à la main' }).click();
+  const row = page.getByRole('group', { name: 'Ligne 1' });
+  await row.getByLabel('Nom sur le papier').fill('Vis à bois 4×40');
+  await row.getByLabel('Quantité', { exact: true }).fill('2');
+  await row.getByLabel(/^Prix net/).fill('10');
+  await row.getByRole('button', { name: /Calculer le montant/ }).click();
+  await row.getByLabel('TVA (%)').fill('19');
+  await row.getByRole('button', { name: "Créer l'article" }).click();
+  await modal.getByLabel('Le fournisseur compte en boîtes ou lots').check();
+  await modal.getByLabel(/^Contenu en/).fill('50');
+  await modal.getByLabel(/^Prix de vente/).fill('0,400');
+  await modal.getByLabel(/^Code-barres/).fill('6190000000017');
+  await modal.getByRole('button', { name: "Créer l'article" }).click();
+  await row.getByRole('button', { name: 'Choisir V1-01-N1' }).click();
+  await row.getByLabel('Quantité livrée').fill('2');
+  await row.getByText(/100\s+pièces/).first().waitFor();
+  await page.getByRole('link', { name: 'Tous les documents' }).click();
+  await page.getByRole('link', { name: 'Facture M-001' }).click();
+  await row.getByAltText('Ligne sur le papier').waitFor();
+  assert.equal(await page.locator('.label-list').count(), 0);
+  await server.post('/login', account);
+  const qty = async () => (await server.get('/products') as { qty: number }[])[0]!.qty;
+  assert.equal(await qty(), 0);
+  page.once('dialog', d => d.accept());
+  await page.getByRole('button', { name: "Valider l'entrée en stock" }).click();
+  await page.getByRole('heading', { name: 'Rangement et étiquettes' }).waitFor();
+  assert.equal(await qty(), 100000);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.evaluate(() => { window.print = () => {}; });
+  await page.getByLabel('Format des codes').selectOption('qr');
+  await page.getByRole('button', { name: 'Imprimer (1)' }).click();
+  const tag = page.locator('.paper .tag');
+  await tag.locator('img').waitFor({ state: 'attached' });
+  assert.match(await tag.textContent() ?? '', /boîte.*20,000.*6190000000017/);
+  // Decode the label pixels with the same local reader used by a phone.
+  await page.emulateMedia({ media: 'print' });
+  await tag.locator('img').evaluate(img => (img as HTMLImageElement).decode());
+  const png = await tag.screenshot();
+  const wasmBinary = readFileSync(new URL(import.meta.resolve('zxing-wasm/reader/zxing_reader.wasm')));
+  await prepareZXingModule({ overrides: { wasmBinary: Uint8Array.from(wasmBinary).buffer }, fireImmediately: true });
+  assert.equal((await readBarcodes(png, { formats: ['QRCode'] }))[0]?.text, '6190000000017');
+  await page.emulateMedia({ media: 'screen' });
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  await page.locator('.label-item a').click();
+  await page.getByRole('heading', { name: /Rayon V1/ }).waitFor();
+  assert.equal(await page.locator('.cell[aria-pressed=true]').getAttribute('aria-label'), 'V1-01-N1');
+  assert.equal(await page.getByRole('button', { name: '3D' }).getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(errors, []);
+});
+
+test('desktop re-reading a line changes only the checked field, without doubling it', async t => {
+  const { page, errors } = await shop(t, { width: 1280, height: 900 });
+  const pick = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Facture manuscrite' }).click();
+  await (await pick).setFiles({ name: 'exemple.jpg', mimeType: 'image/jpeg', buffer: await photograph(browser, supplierQuote) });
+  const select = page.getByRole('button', { name: 'Isoler une ligne' });
+  await select.click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: /Saisir cette ligne/ }).click();
+  const line = page.getByRole('group', { name: 'Ligne 1' });
+  await line.getByLabel('Nom sur le papier').fill('Vis 4×40');
+  await line.getByLabel('Quantité', { exact: true }).fill('2');
+  await line.getByLabel('Prix net HT').fill('1,250');
+  // Deterministic proposal with two wrong suggestions and a correct quantity.
+  await page.route('**/strip', route => route.fulfill({ json: { count: 1, text: '', line: {
+    ref: '', label: 'Vis 4×70', qty: 3000, price: 5200, amount: null, vat: null,
+  } } }));
+  await select.click();
+  await dialog.getByRole('button', { name: 'Lire la zone' }).click();
+  await dialog.getByLabel(/Quantité/).check();
+  await dialog.getByRole('button', { name: 'Appliquer la sélection' }).click();
+  await page.getByRole('heading', { name: 'Lignes (1)' }).waitFor();
+  assert.equal(await line.getByLabel('Nom sur le papier').inputValue(), 'Vis 4×40');
+  assert.equal(await line.getByLabel('Quantité', { exact: true }).inputValue(), '3');
+  assert.equal(await line.getByLabel('Prix net HT').inputValue(), '1,250');
+  await line.getByRole('button', { name: 'Chiffres vérifiés' }).click();
   assert.deepEqual(errors, []);
 });

@@ -9,7 +9,7 @@ import { multiplies, type Box, type DocKind, type Totals } from '../shared/docum
 export interface Word { text: string; confidence: number; x0: number; y0: number; x1: number; y1: number }
 export interface TextLine { x0: number; y0: number; x1: number; y1: number }
 export interface Page { width: number; height: number; words: Word[]; /** Baselines, to follow a page that is not flat. */ baselines: TextLine[] }
-export interface ReadLine { ref: string; label: string; qty: number | null; price: number | null; amount: number | null; vat: number | null; box: Box }
+export interface ReadLine { uncertain?: boolean; ref: string; label: string; qty: number | null; price: number | null; amount: number | null; vat: number | null; box: Box }
 export interface Reading { kind: DocKind | null; number: string; date: string | null; ttc: boolean; lines: ReadLine[]; totals: Totals; /** Transport, FODEC and other amounts printed near the totals, to be proven by them. */ charges?: number[]; text: string; /** Written across the page, often by hand. For the person who checks, never used as a figure. */ across?: string[]; /** Rows that did not become lines. */ rest?: { text: string; label: string; amount: number | null; box: Box }[] }
 
 interface Num { value: number; x0: number; x1: number; v: number; word: Word; decimals: number }
