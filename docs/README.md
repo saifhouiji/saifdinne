@@ -132,6 +132,8 @@ Do it in this order: the site first, then HouijiStore.
 3. Paste the address of the site in HouijiStore and save. HouijiStore checks the address and the key first.
 4. Print the signs **after choosing the final address**. A sign contains the address, so a new address means new signs.
 
+If somebody else may know the key, **Changer la clé** on the same page makes a new one. Copy it into `RACKWELL_KEY` as well: until then nothing new is sent, and customers keep the last catalogue.
+
 To try both on one PC, write `RACKWELL_KEY=` and the key in the file `.dev.vars` of `tile-showroom`, run `npm ci` and `npm start` there, and use `http://localhost:8787` as the address. That address opens only on this PC, not on a phone.
 
 To update, put the new showroom online before the new HouijiStore. HouijiStore keeps trying each minute when the site does not answer, and customers keep the last catalogue. To go back, clear the address in HouijiStore: the shop works as before, and nothing else depends on the site. Close the showroom first with **Showroom ouvert aux clients** if customers must not use it meanwhile.

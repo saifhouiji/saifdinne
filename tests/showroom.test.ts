@@ -215,3 +215,24 @@ test('employees open projects but never see the key, and the key is not in the s
   assert.equal((await call('POST', '/products', { ...article, showroom: { ...article.showroom, photo: jpeg().toString('base64') } }, admin)).status, 200);
   assert.equal(db.get('SELECT COUNT(*) AS n FROM showroom_articles')!.n, 1);
 });
+
+test('« Envoyer maintenant » is not lost when a sending is already under way', async t => {
+  const { s, room, admin } = await joined(t), { puts } = s;
+  const quiet = room.sync();
+  await Promise.all([quiet, room.sendNow(admin)]);
+  assert.equal(s.puts, puts + 1);
+  await room.sync();
+  assert.equal(s.puts, puts + 1, 'and it is sent once');
+});
+
+test('a new key replaces the old one, and only the owner can ask for it', async t => {
+  const { s, room, admin, employee } = await joined(t), old = s.key;
+  assert.throws(() => room.newKey(employee));
+  room.newKey(admin);
+  const { key } = room.overview(admin).manage!;
+  assert.notEqual(key, old);
+  assert.ok(key.length >= 32);
+  await assert.rejects(room.sendNow(admin), /refuse la clé/);
+  s.key = key;
+  await room.sendNow(admin);
+});

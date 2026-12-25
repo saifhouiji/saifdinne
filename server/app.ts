@@ -132,6 +132,7 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
     whatsapp: z.string().trim().max(30).refine(v => !v || /^(\d{8}|\d{10,15})$/.test(v.replace(/\D/g, '').replace(/^00/, '')), "Le numéro WhatsApp n'est pas valable."),
     logo: z.string().max(400_000, 'Ce logo est trop lourd.').regex(/^(data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*)?$/, "Ce logo n'est pas valable.") }), (ctx, b) => showroom.saveSite(ctx, b));
   post('/showroom/signs', z.object({ code: z.string().regex(/^[A-Z2-9]{8}$/).optional(), name, active: z.boolean() }), (ctx, b) => showroom.saveSign(ctx, b));
+  post('/showroom/key', none, ctx => showroom.newKey(ctx));
   post('/showroom/send', none, ctx => showroom.sendNow(ctx));
   get('/showroom/projects/:code', (ctx, r) => showroom.openProject(ctx, String(r.params.code)));
   post('/showroom/projects/:code/quote', z.object({ id: opId, customerId: id.nullable(), lines: z.array(z.object({ productId: id, unitId: id.nullable(), qty })).min(1).max(100) }), (ctx, b, p) => showroom.quote(ctx, String(p.code), b));
