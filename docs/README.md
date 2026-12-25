@@ -24,7 +24,7 @@ Rackwell runs on one Windows PC in the shop. Other PCs, tablets and phones on th
 
 No version is published yet. Until the Releases page has one, follow [Without the package](#without-the-package).
 
-1. Download `Rackwell-…-windows.zip` from the [Releases page](https://github.com/saifdinne/saifdinne/releases) on the main PC. Right-click it, open **Properties**, tick **Unblock** if it is there, then extract it.
+1. Download `Rackwell-…-windows.zip` from the [Releases page](https://github.com/saifhouiji/saifdinne/releases) on the main PC. Right-click it, open **Properties**, tick **Unblock** if it is there, then extract it.
 2. Double-click `Installer.cmd` and accept the Windows question. Nothing else has to be installed. (`Demo.cmd` opens the demo without installing.)
 3. Open http://localhost:3000 and create the administrator account. Do this straight away: until it is done, anyone on the network could.
 4. On each phone, connect to the shop Wi-Fi and scan the code shown in **Réglages**, under **Téléphones**. See [Phones and printing](#phones-and-printing). On other PCs, open `http://` followed by the address of the main PC and `:3000`, such as `http://192.168.1.20:3000`. The shop network must be marked **Private** in Windows.
