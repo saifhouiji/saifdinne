@@ -92,7 +92,7 @@ test('the counter keeps selling while the main PC is off, even after the page is
 
 test('every screen opens on a phone without an error or sideways scrolling', async t => {
   const { page, port, errors } = await shop(t, { width: 390, height: 844 });
-  for (const path of ['/', '/vente', '/caisse', '/ventes', '/articles', '/articles/1', '/articles/import', '/achats', '/stock', '/plan', '/clients', '/impression', '/impression?papier=tout', '/rapports', '/reglages']) {
+  for (const path of ['/', '/vente', '/caisse', '/ventes', '/articles', '/articles/1', '/articles/import', '/achats', '/stock', '/plan', '/clients', '/impression', '/impression?papier=tout', '/showroom', '/showroom?onglet=carreaux', '/showroom?onglet=affiches', '/showroom?onglet=reglages', '/rapports', '/reglages']) {
     await page.goto(`http://localhost:${port}${path}`, { waitUntil: 'load' });
     await page.locator('main h1, .pos').first().waitFor();
     assert.ok(await page.locator('main').innerText(), path);

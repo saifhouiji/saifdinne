@@ -8,6 +8,7 @@ import { codeOwners, readCode, searchProducts, sharedCode, withSharedCodes } fro
 import { listPrice } from '../price.ts';
 import { Badge, date, dateTime, dt, Empty, Field, FormModal, Loading, Loc, LocationPicker, Num, Page, qt, qu, useAction, useSession } from '../ui.tsx';
 import { Correct } from './correct.tsx';
+import { EMPTY_TILE, ShowroomTile, tileInput, type TileForm, type TileInfo } from './showroom-tile.tsx';
 
 export function Products() {
   const { can } = useSession();
@@ -55,6 +56,8 @@ export function ProductPage() {
   const { data: history } = useApi(isNew ? null : `/products/${id}/history`);
   const p = products?.find(x => x.id === Number(id));
   const [f, setF] = useState<Form | null>(null);
+  const { data: info } = useApi<TileInfo>(can('showroom.write') ? `/showroom/articles/${isNew ? 0 : id}` : null);
+  const [tile, setTile] = useState<TileForm | null>(null);
   const [tags, setTags] = useState(false);
   const [fix, setFix] = useState(false);
   const { run, busy } = useAction();
@@ -63,6 +66,9 @@ export function ProductPage() {
     if (isNew) setF({ sku: '', name: '', category: '', brand: '', specs: '', synonyms: '', baseUnit: 'pièce', price: null, proPrice: null, vatRate: settings.vatRate, minStock: 0, maxStock: 0, defaultLocationId: null, active: true, units: [], barcodes: [] });
     else if (p) setF({ ...p, barcodes: p.barcodes.map(b => ({ code: b.code, unitName: p.units.find(u => u.id === b.unitId)?.name ?? null })) });
   }, [p?.id, isNew]);
+  // Once for each article: a change made elsewhere does not erase what is being typed.
+  useEffect(() => { setTile(null); }, [id]);
+  useEffect(() => { if (info && !tile) setTile(info.article ? { ...info.article, cut: null } : EMPTY_TILE); }, [info, tile]);
   if (!products || !plan || !f || (!isNew && !p)) return <Page title="Article"><Loading error={error ?? (products && !p && !isNew ? 'Article introuvable.' : undefined)} /></Page>;
   const set = (patch: Partial<Form>) => setF({ ...f, ...patch });
   const bind = (k: 'sku' | 'name' | 'category' | 'brand' | 'specs' | 'synonyms') => ({ value: f[k], onChange: (e: { target: { value: string } }) => set({ [k]: e.target.value }) });
@@ -70,7 +76,9 @@ export function ProductPage() {
   const cats = [...new Set(products.map(x => x.category).filter(Boolean))];
   const margin = p?.avgCost && f.price ? f.price * 100 / (100 + f.vatRate) - p.avgCost / 1000 : null;
   const save = () => run(async () => {
-    const r = await post<{ id: number }>('/products', { ...f, price: f.price ?? 0, minStock: f.minStock ?? 0, maxStock: f.maxStock ?? 0, units: f.units.filter(u => u.name.trim() && u.factor), barcodes: f.barcodes.filter(b => b.code.trim()) });
+    const r = await post<{ id: number }>('/products', { ...f, price: f.price ?? 0, minStock: f.minStock ?? 0, maxStock: f.maxStock ?? 0, units: f.units.filter(u => u.name.trim() && u.factor), barcodes: f.barcodes.filter(b => b.code.trim()),
+      ...(tile && (tile.shown || info?.article) ? { showroom: tileInput(tile) } : {}) });
+    if (tile?.cut) setTile({ ...tile, cut: null });
     toast('Article enregistré');
     if (isNew) navigate(`/articles/${r.id}`, { replace: true });
   });
@@ -101,6 +109,7 @@ export function ProductPage() {
         <section className="sheet"><header><h2>Codes-barres</h2><button type="button" onClick={() => set({ barcodes: [...f.barcodes, { code: '', unitName: null }] })}><Plus size={16} />Ajouter</button></header>
           {f.barcodes.length ? <div className="scroll"><table><tbody>{f.barcodes.map((b, i) => { const up = (x: Partial<typeof b>) => set({ barcodes: f.barcodes.map((v, j) => (j === i ? { ...v, ...x } : v)) }); return <tr key={i}><td><input aria-label="Code-barres" placeholder="Scannez le code" value={b.code} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }} onChange={e => up({ code: e.target.value })} /></td><td><ScanButton small label="Scanner le code-barres" onCode={code => { up({ code }); return { ok: true, text: code, done: true }; }} /></td><td><select aria-label="Unité du code" value={b.unitName ?? ''} onChange={e => up({ unitName: e.target.value || null })}><option value="">{f.baseUnit}</option>{f.units.filter(u => u.name).map(u => <option key={u.name}>{u.name}</option>)}</select></td><td><button type="button" className="icon" aria-label="Retirer" onClick={() => set({ barcodes: f.barcodes.filter((_, j) => j !== i) })}><Trash2 size={16} /></button></td></tr>; })}</tbody></table></div>
             : <div className="body sub">Ajoutez le code du fabricant. Sans code, l'étiquette Rackwell utilise la référence.</div>}</section>
+        {tile && info && <ShowroomTile value={tile} onChange={setTile} info={info} baseUnit={f.baseUnit} />}
       </div>
       {write && <div className="actions" style={{ marginTop: 18 }}><button className="primary" disabled={busy}>Enregistrer l'article</button></div>}
     </fieldset></form>

@@ -20,6 +20,7 @@ export const PERMISSIONS = {
   'cash.expense': 'Payer une dépense depuis sa caisse',
   'cash.withdraw': "Retirer de l'argent pour le propriétaire, sans limite de montant",
   'finance.view': 'Voir les rapports et les finances',
+  'showroom.write': 'Gérer le showroom : carreaux publiés, affiches et accès des clients',
   'admin': 'Utilisateurs, réglages, sauvegardes et journal',
 } as const;
 

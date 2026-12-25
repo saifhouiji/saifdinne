@@ -1,6 +1,7 @@
 import { Minus, PauseCircle, Plus, Search, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { projectCode } from '../../../shared/showroom.ts';
 import { lineTotal, normalize } from '../../../shared/units.ts';
 import { dropSale, isOffline, keepSale, post, SENDING, touch, uid, useApi, useCustomers, useProducts, type Customer, type Product, type Row, type SaleInput } from '../api.ts';
 import { listPrice } from '../price.ts';
@@ -84,7 +85,10 @@ export function Pos({ banner }: { banner: boolean }) {
   };
   const change = (key: string, patch: Partial<CartLine>) => setCart(c => c.map(l => (l.key === key ? { ...l, ...patch } : l)));
   const reset = () => { saleId.current = uid(); setCart([]); setCustomer(null); setDraftId(null); setQ(''); setView('find'); };
+  /** The code on a customer's phone, from the showroom, opens their project. */
+  const openProject = (text: string) => { const code = projectCode(text); if (code) navigate(`/showroom/projets/${code}`); return code; };
   const enter = () => {
+    if (openProject(q)) return;
     const hits = products ? codeOwners(products, q) : [], hit = hits[0];
     if (hits.length > 1) { toast(sharedCode(hits), true); search.current?.select(); return; }
     if (hit) { add(hit.product, hit.unitId); setQ(''); return; }
@@ -93,6 +97,7 @@ export function Pos({ banner }: { banner: boolean }) {
   };
 
   const scan = (code: string): Scanned => {
+    if (openProject(code)) return { ok: true, text: 'Projet du client', done: true };
     const r = readCode(products ?? [], code);
     if (!r.hit) return { ok: false, text: r.problem };
     const { product: p, unitId } = r.hit;

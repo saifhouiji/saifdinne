@@ -6,6 +6,7 @@ import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { ALL_PERMISSIONS, PERMISSIONS, type Permission } from '../shared/permissions.ts';
 import { DOC_KINDS } from '../shared/documents.ts';
+import { FINISHES, keys, MOTIFS, ROLES, USES } from '../shared/showroom.ts';
 import { formatQty } from '../shared/units.ts';
 import * as auth from './auth.ts';
 import type { Backups } from './backup.ts';
@@ -19,6 +20,7 @@ import { PAPERS, PrintQueue, type Paper } from './printing.ts';
 import * as purchases from './purchases.ts';
 import * as reports from './reports.ts';
 import * as sales from './sales.ts';
+import { articleOf, photoOf, saveArticle, Showroom } from './showroom.ts';
 import * as stock from './stock.ts';
 
 z.config(z.locales.fr());
@@ -37,7 +39,7 @@ const username = z.string().trim().regex(/^[\w.-]{3,40}$/, "L'identifiant doit a
 const password = z.string().min(8, 'Le mot de passe doit avoir au moins 8 caractères.').max(200);
 const day = z.iso.date();
 
-export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** Folder of the photographed documents. */ photos?: string; reader?: Reader; /** Port of the https address, once it is open. */ securePort?: number | null } = {}) {
+export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** Folder of the photographed documents. */ photos?: string; reader?: Reader; /** Port of the https address, once it is open. */ securePort?: number | null; /** Keeps the showroom site up to date by itself. */ publish?: boolean } = {}) {
   const app = Fastify({ bodyLimit: 8 * 1024 * 1024, forceCloseConnections: true });
   app.register(cookie);
   const printing = new PrintQueue();
@@ -99,17 +101,40 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
   get('/products/changes', (ctx, r) => catalog.productChanges(ctx, String(r.query.since ?? '')));
   get('/products/:id/history', (ctx, r) => catalog.productHistory(ctx, num(r.params.id)));
   const price = amount.nullable().default(null);
+  const jpeg = z.string().max(11e6).regex(/^[A-Za-z0-9+/]+=*$/, "Cette photo n'est pas lisible.").transform(s => Buffer.from(s, 'base64'));
+  const mm = z.number().int().min(10, 'Un carreau mesure au moins 1 cm.').max(3200, 'Un carreau mesure au plus 320 cm.');
+  const tile = z.object({ shown: z.boolean(), width: mm, height: mm, use: z.enum(keys(USES)), finish: z.enum(keys(FINISHES)), motif: z.enum(keys(MOTIFS)), parentId: id.nullable(), role: z.enum(keys(ROLES)).nullable(), photo: jpeg.optional() });
+  const showroom = new Showroom(db);
+  if (opts.publish) app.addHook('onReady', async () => showroom.start());
+  app.addHook('onClose', async () => showroom.stop());
   post('/products', z.object({
     fromInvoice: z.boolean().optional(), id: id.optional(), sku: z.string().trim().max(40).optional(), name, category: text, brand: text, specs: text, synonyms: text, baseUnit: z.string().trim().min(1).max(30),
     price: amount, proPrice: price, vatRate: z.number().int().min(0).max(100), minStock: amount, maxStock: amount, defaultLocationId: id.nullable().default(null), active: z.boolean().default(true),
     units: z.array(z.object({ id: id.optional(), name: z.string().trim().min(1).max(30), factor: qty, price, proPrice: price })).max(20),
     barcodes: z.array(z.object({ code: z.string().trim().max(60), unitId: id.nullable().optional(), unitName: z.string().nullable().optional() })).max(20),
-  }), (ctx, b) => {
-    const saved = catalog.saveProduct(ctx, b);
+    showroom: tile.optional(),
+  }), (ctx, { showroom: shown, ...b }) => {
+    const saved = db.tx(() => { const p = catalog.saveProduct(ctx, b); if (shown) saveArticle(ctx, p.id, shown); return p; });
+    if (shown) void showroom.sync();
     if (!b.fromInvoice) return saved;
     return { ...saved, units: ctx.db.all('SELECT id, name FROM product_units WHERE product_id = ? AND active = 1', saved.id) };
   });
   post('/products/import', z.object({ csv: z.string().max(7e6), dryRun: z.boolean() }), (ctx, b) => catalog.importProducts(ctx, b.csv, b.dryRun));
+
+  /* Showroom */
+  get('/showroom', ctx => showroom.overview(ctx));
+  get('/showroom/articles/:id', (ctx, r) => { need(ctx, 'showroom.write'); return articleOf(ctx, Number(r.params.id) || 0); });
+  app.get('/api/showroom/photos/:hash', async (req, reply) => {
+    const photo = photoOf(ctxOf(req), String((req.params as any).hash));
+    return reply.header('Content-Type', 'image/jpeg').header('Cache-Control', 'private, max-age=31536000, immutable').send(photo);
+  });
+  post('/showroom', z.object({ url: z.string().max(300), open: z.boolean(), hours: z.number().int().min(1).max(720), showPrices: z.boolean(), showStock: z.boolean(),
+    whatsapp: z.string().trim().max(30).refine(v => !v || /^(\d{8}|\d{10,15})$/.test(v.replace(/\D/g, '').replace(/^00/, '')), "Le numéro WhatsApp n'est pas valable."),
+    logo: z.string().max(400_000, 'Ce logo est trop lourd.').regex(/^(data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*)?$/, "Ce logo n'est pas valable.") }), (ctx, b) => showroom.saveSite(ctx, b));
+  post('/showroom/signs', z.object({ code: z.string().regex(/^[A-Z2-9]{8}$/).optional(), name, active: z.boolean() }), (ctx, b) => showroom.saveSign(ctx, b));
+  post('/showroom/send', none, ctx => showroom.sendNow(ctx));
+  get('/showroom/projects/:code', (ctx, r) => showroom.openProject(ctx, String(r.params.code)));
+  post('/showroom/projects/:code/quote', z.object({ id: opId, customerId: id.nullable(), lines: z.array(z.object({ productId: id, unitId: id.nullable(), qty })).min(1).max(100) }), (ctx, b, p) => showroom.quote(ctx, String(p.code), b));
 
   /* Stock */
   get('/layout', ctx => stock.layout(ctx));
@@ -146,7 +171,6 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
 
   /* Photographed documents */
   const documents = new Documents(db, opts.photos ?? null, opts.reader);
-  const jpeg = z.string().max(11e6).regex(/^[A-Za-z0-9+/]+=*$/, "Cette photo n'est pas lisible.").transform(s => Buffer.from(s, 'base64'));
   const box = z.object({ x0: z.number(), y0: z.number(), x1: z.number(), y1: z.number() }).nullable();
   const maybe = amount.nullable(), ref = id.nullable();
   const draft = z.object({

@@ -107,7 +107,32 @@ On Linux or macOS, or to run from the source: `npm ci`, `npm run build`, then `n
 - **Plan:** racks in 2D and 3D, location codes such as `A01-02-N3`, "where is this article?".
 - **Caisse, clients, rapports:** till opening and closing, account statements, cheques and bills, margin, sleeping stock, requests not served.
 - **Corrections:** the administrator can correct or cancel a payment, an expense, a withdrawal, an opening balance or the debt of a delivery with **Corriger**, and set an average cost right. The first entry stays, the till follows, and **Journal** keeps the reason. A wrong payment method on a sale or a wrong opening amount of a till cannot be corrected yet.
-- **Réglages:** users, roles with 22 permissions, limits, activity log.
+- **Showroom:** a tile ticked **Afficher dans le showroom** can be tried in 3D by customers on their own phone. Their project comes back as a QR code, with the boxes to sell and today's prices, ready for a quote. See [The showroom](#the-showroom).
+- **Réglages:** users, roles with 23 permissions, limits, activity log.
+
+## The showroom
+
+Customers scan a sign in the shop and try the tiles in 3D rooms, without an account. The site they open is a separate program, [tile-showroom](https://github.com/saifhouiji/tile-showroom), on free hosting, so it works while this PC is off. It has no administration: everything is decided here.
+
+1. **Publish a tile.** On the article, tick **Afficher dans le showroom**, photograph one tile on white paper, check its four corners and size, look at the preview, and save. The base unit must be `m²` or `pièce`, with the box under **Autres unités**. The site follows within seconds, also after a new name or price.
+2. **Let customers in.** In **Showroom**, **Affiches et accès**, create a sign and print it in A4. **Carreaux publiés** prints a label that opens the showroom on one tile. Deactivating a sign ends the visits opened with it.
+3. **Open a project.** The customer taps **Montrer au vendeur**. Scan the code at the counter or in **Showroom**, or type it. Check the surfaces: Rackwell counts tiles with the allowance for cuts, then whole boxes when the article has a box.
+4. **Create the quote.** It is an ordinary quote with today's prices. Stock and accounts change only if it is sold at the counter. A second quote for the same project replaces the first while that one is open.
+
+Customers see the name, reference, size and picture of a tile. Prices and "en stock" are off until the owner turns them on, and the quantity in stock, costs and suppliers never leave this PC. Only a role with the permission "Gérer le showroom" publishes tiles and signs. Every seller can open projects.
+
+### Connect the site
+
+Do it in this order: the site first, then Rackwell.
+
+1. In Rackwell, open **Showroom**, **Réglages du showroom**, and copy the key.
+2. Put the site online as its [README](https://github.com/saifhouiji/tile-showroom#readme) explains, with that key as `RACKWELL_KEY`.
+3. Paste the address of the site in Rackwell and save. Rackwell checks the address and the key first.
+4. Print the signs **after choosing the final address**. A sign contains the address, so a new address means new signs.
+
+To try both on one PC, write `RACKWELL_KEY=` and the key in the file `.dev.vars` of `tile-showroom`, run `npm ci` and `npm start` there, and use `http://localhost:8787` as the address. That address opens only on this PC, not on a phone.
+
+To update, put the new showroom online before the new Rackwell. Rackwell keeps trying each minute when the site does not answer, and customers keep the last catalogue. To go back, clear the address in Rackwell: the shop works as before, and nothing else depends on the site. Close the showroom first with **Showroom ouvert aux clients** if customers must not use it meanwhile.
 
 ## Photographed documents
 
@@ -177,6 +202,8 @@ These are starting values, chosen so that the shop can work. The owner should co
 | Can a paper that does not add up be confirmed? | Yes, after a question. If an employee does it, it shows on the home page under "À vérifier" | Not a setting, see [decision 20](decisions.md) |
 | When does a delivery received by an employee need approval? | No order, any transport or other charge, more than ordered, a price more than 5 % away, a higher VAT rate, or a stamp above 1 DT | The 5 % is in Réglages. Role permission "Approuver les commandes fournisseurs" |
 | Who corrects a wrong payment, expense or cost? | The administrator, with a reason | Not a setting, see [decision 24](decisions.md) |
+| Do customers see prices and availability in the showroom? | No | Showroom, Réglages du showroom |
+| Are tiles of a project sold in whole boxes? | Yes when the article has a box. The seller can change the quantity | Not a setting |
 | Who sees supplier prices on orders? | Those who prepare or approve orders. Someone who only receives does not | Role permission "Préparer les commandes fournisseurs" |
 | Can an article be sold when the recorded stock is empty? | Yes, and it shows on the home page. Look at "Stock négatif" and "À vérifier" every day | Not a setting, see [decision 4](decisions.md) |
 
@@ -202,6 +229,7 @@ Quotes, labels and account statements print only from a PC. Reservations, serial
 |---|---|
 | `npm test` | Business rules, API, and real stops: the program is killed during sales, backups are restored |
 | `npm run test:e2e` | The built application in a browser, including selling while the server is off and reading invented papers. Needs `npm run build`, and once `npx playwright install chromium` |
+| `npm run test:e2e` with the [showroom](https://github.com/saifhouiji/tile-showroom) built in `../tile-showroom` | Also the whole way with both programs, from a new tile to the quote. Skipped without that folder; `SHOWROOM_DIR` gives another one |
 | `npm run volume` | Speed with 10,000 articles and a year of sales. Add ` -- 1825` for five years |
 | `npm run lint`, `npm run typecheck` | Code |
 

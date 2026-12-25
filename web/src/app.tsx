@@ -1,4 +1,4 @@
-import { BarChart3, Boxes, ClipboardList, Home, LogOut, Map as MapIcon, Menu, Printer, Receipt, Settings as Gear, ShoppingCart, Truck, Users, Wallet } from 'lucide-react';
+import { BarChart3, Boxes, ClipboardList, Home, LogOut, Map as MapIcon, Menu, Printer, Receipt, Settings as Gear, ShoppingCart, Sofa, Truck, Users, Wallet } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import type { Permission } from '../../shared/permissions.ts';
@@ -14,15 +14,16 @@ import { ImportPage, ProductPage, Products } from './pages/products.tsx';
 import { Purchases } from './pages/purchases.tsx';
 import { Reports } from './pages/reports.tsx';
 import { SalePage, Sales } from './pages/sales.tsx';
+import { ProjectPage, ShowroomPage } from './pages/showroom.tsx';
 import { Stock } from './pages/stock.tsx';
 import { Field, Loading, SessionContext } from './ui.tsx';
 
 const Plan = lazy(() => import('./pages/plan.tsx'));
 
-const NAV: [string, string, typeof Home, Permission | null][] = [
+const NAV: [string, string, typeof Home, Permission | null, Permission?][] = [
   ['/', 'Accueil', Home, null], ['/vente', 'Comptoir', ShoppingCart, 'sales.sell'], ['/caisse', 'Caisse', Wallet, 'cash.use'], ['/ventes', 'Ventes', Receipt, 'sales.sell'],
   ['/articles', 'Articles', Boxes, null], ['/achats', 'Achats', Truck, 'stock.receive'], ['/stock', 'Stock', ClipboardList, 'stock.move'], ['/plan', 'Plan', MapIcon, null],
-  ['/clients', 'Clients', Users, null], ['/impression', 'Impression', Printer, 'sales.sell'], ['/rapports', 'Rapports', BarChart3, 'finance.view'], ['/reglages', 'Réglages', Gear, 'admin'],
+  ['/clients', 'Clients', Users, null], ['/showroom', 'Showroom', Sofa, 'sales.sell', 'showroom.write'], ['/impression', 'Impression', Printer, 'sales.sell'], ['/rapports', 'Rapports', BarChart3, 'finance.view'], ['/reglages', 'Réglages', Gear, 'admin'],
 ];
 
 export function App() {
@@ -124,7 +125,7 @@ function Shell({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', follow); window.removeEventListener('focus', follow); };
   }, []);
 
-  const items = NAV.filter(([, , , p]) => !p || session.can(p));
+  const items = NAV.filter(([, , , p, or]) => !p || session.can(p) || (or && session.can(or)));
   const mine = waiting.filter(w => isOwn(w, user.id, shop));
   return <SessionContext.Provider value={session}>
     <div className="shell">
@@ -153,6 +154,8 @@ function Shell({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
             <Route path="/plan" element={<Plan />} />
             <Route path="/clients" element={<Customers />} />
             <Route path="/clients/:id" element={<CustomerPage />} />
+            <Route path="/showroom" element={<ShowroomPage />} />
+            <Route path="/showroom/projets/:code" element={<ProjectPage />} />
             <Route path="/impression" element={<Printing />} />
             <Route path="/rapports" element={<Reports />} />
             <Route path="/reglages" element={<Admin />} />
