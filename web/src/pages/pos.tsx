@@ -171,7 +171,7 @@ export function Pos({ banner }: { banner: boolean }) {
           <button onClick={() => setModal('holds')}><PauseCircle size={17} />En attente{holds.length > 0 && <span className="count">{holds.length}</span>}</button>
           <button onClick={() => setModal('missed')}>Demande non servie</button>
         </div>
-        {results.length ? <ul className="results">{results.map((p, i) => <li key={p.id} aria-selected={!!q && i === at}><button onClick={() => add(p)}>
+        {results.length ? <ul className="results">{results.map((p, i) => <li key={p.id} aria-current={(!!q && i === at) || undefined}><button onClick={() => add(p)}>
           <b>{p.name}</b><span className="price">{listPrice(p, null, pro) ? dt(listPrice(p, null, pro)) : <span className="warn">Prix à définir</span>}</span>
           <span className="meta">{p.sku}{p.stock.filter(s => s.qty > 0).slice(0, 3).map(s => <Loc key={s.locationId} code={s.code} />)}</span>
           <span className={p.qty <= 0 ? 'left bad' : 'left sub'}>{p.qty <= 0 ? 'Stock épuisé' : `${qu(p.qty, p.baseUnit)}`}</span></button></li>)}</ul>

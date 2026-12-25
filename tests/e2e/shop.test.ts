@@ -102,6 +102,17 @@ test('every screen opens on a phone without an error or sideways scrolling', asy
   assert.deepEqual(errors, []);
 });
 
+test('on a phone, the amounts of a table stay on screen, each with its name', async t => {
+  const { page, port } = await shop(t, { width: 360, height: 640 });
+  await page.goto(`http://localhost:${port}/articles`);
+  const price = page.locator('td', { hasText: '18,500 DT' }), box = (await price.boundingBox())!;
+  assert.ok(box.x >= 0 && box.x + box.width <= 360, 'the price is not off the side');
+  assert.equal(await page.locator('tbody tr').first().locator('td[data-label=Stock]').count(), 1);
+  await page.goto(`http://localhost:${port}/plan`);
+  const [ink, ground] = await page.getByRole('button', { name: '2D', exact: true }).evaluate(b => [getComputedStyle(b).color, getComputedStyle(b).backgroundColor]);
+  assert.notEqual(ink, ground, 'the pressed button can be read');
+});
+
 test('a phone scans with its camera, and the PC prints the ticket and the invoice', async t => {
   const dir = folder(t), port = await freePort(), securePort = await freePort();
   const server = await start(t, dir, port, securePort);

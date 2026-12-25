@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { Paper, PrintJob } from '../../../server/printing.ts';
 import { fetchPrintJob, fetchSale, sendToPrinter, type Row } from '../api.ts';
+import { cards } from '../cards.ts';
 import { Invoice, Ticket } from '../print.tsx';
 import { dateTime, Empty, Page, useSession } from '../ui.tsx';
 
@@ -62,7 +63,7 @@ function Station({ title, papers }: { title: string; papers: Paper[] }) {
   const example = (paper: Paper): Row => ({ number: 'ESSAI', at: new Date().toISOString(), customer: paper === 'invoice' ? 'Client exemple' : undefined, lines: [{ label: "Article d'essai", qty: 1000, unit_name: 'pièce', unit_price: 1000, vat_rate: settings.vatRate, total: 1000 }], vat: [], payments: [], stamp: 0, credit: 0, total: 1000 });
   return <Page title={`Impression : ${title.toLowerCase()}`} actions={<>{papers.map(p => <button key={p} onClick={() => { queue.current = queue.current.then(() => paperFor(p, example(p))); }}>{NAMES[p]} d'essai</button>)}<Link className="button" to="/impression">Changer</Link></>}>
     <div className={`notice ${lost ? 'bad' : 'good'}`} role="status">{lost ? 'Le poste principal ne répond pas. Nouvel essai dans quelques secondes.' : 'Prêt. Laissez cette fenêtre ouverte et visible.'}</div>
-    <div className="sheet scroll">{list.length ? <table><tbody>{list.map(l => <tr key={l.key}><td>{l.text}<span className="sub">{dateTime(l.at)}, demandé par {l.by}</span>{l.error && <span className="sub bad">{l.error}</span>}</td><td className="r"><button onClick={() => run(l.job)}>Imprimer de nouveau</button></td></tr>)}</tbody></table> : <Empty title="Rien n'a encore été imprimé">Sur un téléphone, touchez « Imprimer le ticket » après une vente.</Empty>}</div>
+    <div className="sheet scroll" ref={cards}>{list.length ? <table><tbody>{list.map(l => <tr key={l.key}><td>{l.text}<span className="sub">{dateTime(l.at)}, demandé par {l.by}</span>{l.error && <span className="sub bad">{l.error}</span>}</td><td className="r"><button onClick={() => run(l.job)}>Imprimer de nouveau</button></td></tr>)}</tbody></table> : <Empty title="Rien n'a encore été imprimé">Sur un téléphone, touchez « Imprimer le ticket » après une vente.</Empty>}</div>
   </Page>;
 }
 
