@@ -119,7 +119,7 @@ test('the showroom opens from the menu once its address is saved', async t => {
   await open('Réglages');
   await save('localhost:8787');
   await open('Showroom');
-  await link.waitFor();
+  await page.locator('a[href="http://localhost:8787/"]').waitFor();
   assert.equal(await page.getByAltText(/Code à scanner/).count(), 0);
   assert.deepEqual(errors, []);
 });
