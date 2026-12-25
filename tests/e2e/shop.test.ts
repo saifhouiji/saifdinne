@@ -92,13 +92,35 @@ test('the counter keeps selling while the main PC is off, even after the page is
 
 test('every screen opens on a phone without an error or sideways scrolling', async t => {
   const { page, port, errors } = await shop(t, { width: 390, height: 844 });
-  for (const path of ['/', '/vente', '/caisse', '/ventes', '/articles', '/articles/1', '/articles/import', '/achats', '/stock', '/plan', '/clients', '/impression', '/impression?papier=tout', '/rapports', '/reglages']) {
+  for (const path of ['/', '/vente', '/caisse', '/ventes', '/articles', '/articles/1', '/articles/import', '/achats', '/stock', '/plan', '/clients', '/showroom', '/impression', '/impression?papier=tout', '/rapports', '/reglages']) {
     await page.goto(`http://localhost:${port}${path}`, { waitUntil: 'load' });
     await page.locator('main h1, .pos').first().waitFor();
     assert.ok(await page.locator('main').innerText(), path);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert.ok(overflow <= 0, `${path} is ${overflow}px too wide`);
   }
+  assert.deepEqual(errors, []);
+});
+
+test('the showroom opens from the menu once its address is saved', async t => {
+  const { page, errors } = await shop(t, { width: 390, height: 844 });
+  const open = async (name: string) => { await page.getByRole('button', { name: 'Menu' }).click(); await page.getByRole('link', { name, exact: true }).click(); };
+  await open('Showroom');
+  await page.getByRole('link', { name: "L'ajouter dans les réglages" }).click();
+  const save = async (address: string) => { await page.getByLabel('Adresse du showroom').fill(address); await page.getByRole('button', { name: 'Enregistrer les réglages' }).click(); await page.getByText('Réglages enregistrés').first().waitFor(); };
+  await save('carreaux.exemple.com');
+  await open('Showroom');
+  const link = page.getByRole('link', { name: 'Ouvrir le showroom' });
+  assert.deepEqual([await link.getAttribute('href'), await link.getAttribute('target')], ['https://carreaux.exemple.com/', '_blank']);
+  assert.equal(await page.getByRole('link', { name: 'Gérer les carreaux' }).getAttribute('href'), 'https://carreaux.exemple.com/#gerant');
+  await page.getByAltText('Code à scanner pour ouvrir https://carreaux.exemple.com/').waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  // On the main PC only: a code would open nothing on the customer's phone.
+  await open('Réglages');
+  await save('localhost:8787');
+  await open('Showroom');
+  await link.waitFor();
+  assert.equal(await page.getByAltText(/Code à scanner/).count(), 0);
   assert.deepEqual(errors, []);
 });
 

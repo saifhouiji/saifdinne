@@ -27,6 +27,17 @@ const COOKIE = 'rackwell';
 const id = z.number().int().positive();
 const opId = z.string().min(8).max(64);
 const text = z.string().trim().max(500).default('');
+/** A site address, kept without its page or #part. People paste it with or without https://. */
+const site = z.string().trim().max(300).transform((v, c) => {
+  if (!v) return '';
+  const typed = /^https?:\/\//i.test(v) ? v : `${/^(localhost|\d+\.\d+\.\d+\.\d+)(:|\/|$)/i.test(v) ? 'http' : 'https'}://${v}`;
+  if (typed.lastIndexOf('://') < 6 && URL.canParse(typed)) {
+    const url = new URL(typed);
+    if (!url.username && !url.password) return url.origin + url.pathname;
+  }
+  c.addIssue({ code: 'custom', message: "L'adresse du showroom n'est pas valide. Exemple : https://showroom.exemple.com" });
+  return z.NEVER;
+});
 const name = z.string().trim().min(1, 'Le nom est obligatoire.').max(200);
 const amount = z.number().int().min(0).max(1e12);
 const paid = z.number().int().positive().max(1e12);
@@ -226,7 +237,7 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
   post('/users', z.object({ id: id.optional(), name, username, password: password.optional(), roleId: id, active: z.boolean() }), (ctx, b) => auth.saveUser(ctx, b));
   post('/roles', z.object({ id: id.optional(), name, permissions: z.array(z.enum(ALL_PERMISSIONS as [Permission, ...Permission[]])) }), (ctx, b) => auth.saveRole(ctx, b));
   post('/settings', z.object({ shopName: name, address: text, phone: text, taxId: text, receiptFooter: text, stampDuty: amount, maxDiscount: z.number().int().min(0).max(100), adjustmentLimit: amount, vatRate: z.number().int().min(0).max(100),
-    maxCashOut: amount.optional(), costTolerance: z.number().int().min(0).max(100).optional(), returnLocationId: id.nullable().optional() }), (ctx, b) => {
+    maxCashOut: amount.optional(), costTolerance: z.number().int().min(0).max(100).optional(), returnLocationId: id.nullable().optional(), showroomUrl: site.optional() }), (ctx, b) => {
     need(ctx, 'admin');
     if (b.returnLocationId) stock.place(ctx, b.returnLocationId);
     db.tx(() => {

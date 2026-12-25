@@ -23,7 +23,7 @@ function Shop({ data }: { data: Row }) {
   const [f, setF] = useState(settings);
   const { data: plan } = useApi('/layout');
   const { run, busy } = useAction();
-  const bind = (k: 'shopName' | 'address' | 'phone' | 'taxId' | 'receiptFooter') => ({ value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) });
+  const bind = (k: 'shopName' | 'address' | 'phone' | 'taxId' | 'receiptFooter' | 'showroomUrl') => ({ value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) });
   return <><form onSubmit={e => { e.preventDefault(); run(async () => { await post('/settings', f); reloadMe(); toast('Réglages enregistrés'); }); }}><div className="cols">
     <section className="sheet"><header><h2>Sur les tickets et factures</h2></header><div className="body grid"><Field wide label="Nom du magasin"><input required {...bind('shopName')} /></Field><Field wide label="Adresse"><input {...bind('address')} /></Field><Field label="Téléphone"><input {...bind('phone')} /></Field><Field label="Matricule fiscal"><input {...bind('taxId')} /></Field><Field wide label="Bas du ticket"><input {...bind('receiptFooter')} /></Field></div></section>
     <section className="sheet"><header><h2>Règles</h2></header><div className="body grid">
@@ -34,6 +34,7 @@ function Shop({ data }: { data: Row }) {
       <div className="field wide"><span>Où ranger les retours clients</span><label className="check"><input type="checkbox" checked={!f.returnLocationId} onChange={() => setF({ ...f, returnLocationId: null })} />À l'emplacement d'où l'article est parti</label><LocationPicker label="Emplacement des retours" locations={plan?.locations ?? []} value={f.returnLocationId} onChange={returnLocationId => setF({ ...f, returnLocationId })} /></div>
       <Field label="TVA par défaut (%)" hint="À confirmer avec votre comptable"><input className="num" type="number" min={0} max={100} value={f.vatRate} onChange={e => setF({ ...f, vatRate: Number(e.target.value) })} /></Field>
       <Field label="Timbre fiscal par facture" hint="À confirmer avec votre comptable"><Num money value={f.stampDuty} onChange={v => setF({ ...f, stampDuty: v ?? 0 })} /></Field></div></section>
+    <section className="sheet"><header><h2>Showroom carrelage</h2></header><div className="body grid"><Field wide label="Adresse du showroom" hint="Le site où les clients essaient les carreaux. Il s'ouvre depuis le menu Showroom"><input inputMode="url" autoCapitalize="none" placeholder="https://" {...bind('showroomUrl')} /></Field></div></section>
   </div><div className="actions" style={{ margin: '18px 0' }}><button className="primary" disabled={busy}>Enregistrer les réglages</button></div></form>
     <Phones addresses={data.addresses} />
     <section className="sheet"><header><h2>Sauvegarde</h2><a className="button" href="/api/backup" download>Télécharger la base seule</a></header><div className="body"><p>Les photos des factures sont conservées dans le dossier des documents à côté des sauvegardes. Copiez ce dossier avec la base sur votre disque de secours. Le téléchargement seul ne contient aucune photo.</p>{data.backup?.at && <p>Dernière copie vérifiée : {dateTime(data.backup.at)}.</p>}{data.backup?.problems.map((p: string) => <p key={p} className="bad">{p}</p>)}

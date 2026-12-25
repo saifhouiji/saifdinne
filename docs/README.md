@@ -105,6 +105,7 @@ On Linux or macOS, or to run from the source: `npm ci`, `npm run build`, then `n
 - **Documents:** photograph a supplier's invoice, delivery note or quote, or a quote of the shop. Rackwell reads it on the main PC, without internet, and proposes a draft beside the photo. See [Photographed documents](#photographed-documents).
 - **Stock:** every change is a movement that cannot be edited, transfers, reported losses with approval, counts that allow sales to continue.
 - **Plan:** racks in 2D and 3D, location codes such as `A01-02-N3`, "where is this article?".
+- **Showroom:** opens the [tile showroom](https://github.com/saifhouiji/tile-showroom), a separate site, for the customer or for its owner page, and shows a code for the customer's phone. Set its address in **Réglages**. Nothing is shared between the two.
 - **Caisse, clients, rapports:** till opening and closing, account statements, cheques and bills, margin, sleeping stock, requests not served.
 - **Corrections:** the administrator can correct or cancel a payment, an expense, a withdrawal, an opening balance or the debt of a delivery with **Corriger**, and set an average cost right. The first entry stays, the till follows, and **Journal** keeps the reason. A wrong payment method on a sale or a wrong opening amount of a till cannot be corrected yet.
 - **Réglages:** users, roles with 22 permissions, limits, activity log.

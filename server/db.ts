@@ -124,6 +124,8 @@ export const DEFAULT_SETTINGS = {
   costTolerance: 5,
   /** Where returned goods go. Null: back to the shelves they were sold from. */
   returnLocationId: null as number | null,
+  /** Address of the tile showroom, a separate site. Empty: not set up yet. */
+  showroomUrl: '',
 };
 export type Settings = typeof DEFAULT_SETTINGS;
 export function settings(db: Db): Settings {

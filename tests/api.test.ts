@@ -73,6 +73,16 @@ test('creating a box from an invoice returns its unit, and a second counter must
   assert.equal(all[0].qty, 0);
 });
 
+test('the showroom address is cleaned, and an unsafe one is refused', async () => {
+  const { call, admin } = await start();
+  const save = (showroomUrl?: string) => call('POST', '/settings', { shopName: 'x', stampDuty: 0, maxDiscount: 0, adjustmentLimit: 0, vatRate: 19, showroomUrl }, admin);
+  for (const [typed, kept] of [['https://carreaux.exemple.workers.dev/#gerant', 'https://carreaux.exemple.workers.dev/'], ['carreaux.exemple.com', 'https://carreaux.exemple.com/'], ['localhost:8787', 'http://localhost:8787/'], ['192.168.1.20:8787', 'http://192.168.1.20:8787/'], ['', '']] as const)
+    assert.equal((await save(typed)).body.showroomUrl, kept);
+  await save('https://carreaux.exemple.com');
+  for (const bad of ['javascript:alert(1)', 'ftp://exemple.com', 'https://moi:secret@exemple.com', 'pas une adresse']) assert.equal((await save(bad)).status, 400, bad);
+  assert.equal((await save()).body.showroomUrl, 'https://carreaux.exemple.com/');
+});
+
 test('a document crop requires a session and a bounded vertical region', async () => {
   const { call, admin } = await start();
   const area = { version: 1, pageId: 1, vision: false, top: 0.1, bottom: 0.2 };
