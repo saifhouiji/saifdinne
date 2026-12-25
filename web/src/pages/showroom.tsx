@@ -17,18 +17,20 @@ const cm = (mm: number) => String(mm / 10).replace('.', ',');
 const qr = (text: string) => `data:image/svg+xml,${encodeURIComponent(renderSVG(text))}`;
 
 export function ShowroomPage() {
+  const { projects } = useSession();
   const [params, setParams] = useSearchParams();
   const { data, error, reload } = useApi<ShowroomOverview>('/showroom');
   // HouijiStore sends in the background: look again until the site has everything.
   const waiting = !!data?.url && !!data.manage && (!data.manage.upToDate || !!data.manage.error);
   useEffect(() => { if (!waiting) return; const t = setInterval(reload, 4000); return () => clearInterval(t); }, [waiting, reload]);
   if (!data) return <Page title="Showroom"><Loading error={error} /></Page>;
-  const m = data.manage, tab = m ? (params.get('onglet') ?? 'projets') as Tab : 'projets';
+  const m = data.manage, asked = params.get('onglet') as Tab | null, tab: Tab = !m ? 'projets' : asked && (projects || asked !== 'projets') ? asked : projects ? 'projets' : 'carreaux';
   return <Page title="Showroom" actions={data.url && <a className="button" href={data.url + (m?.signs.find(s => s.active) ? `#q=${m.signs.find(s => s.active)!.code}` : '')} target="_blank" rel="noreferrer">Voir comme un client</a>}>
-    {m && <Tabs value={tab} onChange={onglet => setParams({ onglet })} items={[['projets', 'Projets des clients'], ['carreaux', 'Carreaux publiés'], ['affiches', 'Affiches et accès'], ['reglages', 'Réglages du showroom']]} />}
+    {m && <Tabs value={tab} onChange={onglet => setParams({ onglet })} items={[...(projects ? [['projets', 'Projets des clients'] as [Tab, string]] : []), ['carreaux', 'Carreaux publiés'], ['affiches', 'Affiches et accès'], ['reglages', 'Réglages du showroom']]} />}
     {m && data.url && m.error && <div className="notice bad" role="alert">{m.error} Le showroom garde la dernière version envoyée{m.sentAt && `, le ${dateTime(m.sentAt)}`}. HouijiStore réessaie chaque minute.</div>}
     {!data.url && tab !== 'reglages' && <div className="notice warn">Le showroom n'est pas encore relié à HouijiStore. {m ? <Link to="/showroom?onglet=reglages">Le relier</Link> : "L'administrateur peut le faire ici."}</div>}
-    {tab === 'projets' && <Projects data={data} />}
+    {tab === 'projets' && !projects && <Empty title="Rien à ouvrir ici" />}
+    {tab === 'projets' && projects && <Projects data={data} />}
     {m && tab === 'carreaux' && <Tiles url={data.url} m={m} />}
     {m && tab === 'affiches' && <Signs url={data.url} m={m} />}
     {m && tab === 'reglages' && <Site url={data.url} m={m} />}
@@ -92,13 +94,13 @@ function Poster({ url, settings, logo }: { url: string; settings: Settings; logo
 }
 
 function Site({ url, m }: { url: string; m: Manage }) {
-  const { toast } = useSession();
+  const { toast, reloadMe } = useSession();
   const { run, busy } = useAction();
   const [f, setF] = useState<ShowroomConf & { url: string }>({ ...m.conf, url });
   const [key, setKey] = useState(false);
   const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch });
   const pick = (file: File | undefined) => { if (file) run(async () => set({ logo: await readLogo(file) })); };
-  return <form onSubmit={e => { e.preventDefault(); run(async () => { await post('/showroom', f, 30_000); toast('Réglages du showroom enregistrés'); }); }}><div className="cols">
+  return <form onSubmit={e => { e.preventDefault(); run(async () => { await post('/showroom', f, 30_000); reloadMe(); toast('Réglages du showroom enregistrés'); }); }}><div className="cols">
     <section className="sheet"><header><h2>Relier le showroom</h2>{url && !m.error && m.sentAt && <Badge tone="good">Relié</Badge>}</header><div className="body grid">
       <div className="field wide"><span>1. Clé du showroom</span><div className="actions"><input readOnly aria-label="Clé du showroom" type={key ? 'text' : 'password'} value={m.key} style={{ flex: 1, minWidth: 0 }} onFocus={e => e.target.select()} /><button type="button" onClick={() => setKey(!key)}>{key ? 'Cacher' : 'Afficher'}</button></div>
         <small>Copiez-la dans RACKWELL_KEY quand vous installez le showroom. Elle permet de modifier le catalogue : ne la donnez à personne.</small></div>
@@ -107,6 +109,8 @@ function Site({ url, m }: { url: string; m: Manage }) {
       <label className="check wide"><input type="checkbox" checked={f.open} onChange={e => set({ open: e.target.checked })} />Showroom ouvert aux clients</label>
       <label className="check wide"><input type="checkbox" checked={f.showPrices} onChange={e => set({ showPrices: e.target.checked })} />Afficher les prix au m²</label>
       <label className="check wide"><input type="checkbox" checked={f.showStock} onChange={e => set({ showStock: e.target.checked })} />Indiquer si un carreau est en stock, sans la quantité</label>
+      <label className="check wide"><input type="checkbox" checked={f.projects} onChange={e => set({ projects: e.target.checked })} />Recevoir les projets des clients</label>
+      <p className="sub wide" style={{ margin: 0 }}>Le client montre un code avec ses carreaux et ses surfaces. Le vendeur le scanne pour préparer un devis.</p>
       <Field label="Durée d'une visite (heures)" hint="Ensuite, le client scanne de nouveau l'affiche"><input className="num" type="number" min={1} max={720} value={f.hours} onChange={e => set({ hours: Number(e.target.value) })} /></Field>
       <Field label="WhatsApp du vendeur" hint="Vide = le client choisit à qui envoyer"><input inputMode="tel" value={f.whatsapp} onChange={e => set({ whatsapp: e.target.value })} /></Field>
       <div className="field wide"><span>Logo</span><div className="actions">{f.logo && <img src={f.logo} alt="Logo du magasin" style={{ height: 48, maxWidth: 160, objectFit: 'contain' }} />}<label className="button file">Choisir un logo<input type="file" accept="image/*" onChange={e => pick(e.target.files?.[0])} /></label>{f.logo && <button type="button" onClick={() => set({ logo: '' })}>Retirer</button>}</div></div>

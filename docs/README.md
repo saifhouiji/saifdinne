@@ -107,7 +107,7 @@ On Linux or macOS, or to run from the source: `npm ci`, `npm run build`, then `n
 - **Plan:** racks in 2D and 3D, location codes such as `A01-02-N3`, "where is this article?".
 - **Caisse, clients, rapports:** till opening and closing, account statements, cheques and bills, margin, sleeping stock, requests not served.
 - **Corrections:** the administrator can correct or cancel a payment, an expense, a withdrawal, an opening balance or the debt of a delivery with **Corriger**, and set an average cost right. The first entry stays, the till follows, and **Journal** keeps the reason. A wrong payment method on a sale or a wrong opening amount of a till cannot be corrected yet.
-- **Showroom:** a tile ticked **Afficher dans le showroom** can be tried in 3D by customers on their own phone. Their project comes back as a QR code, with the boxes to sell and today's prices, ready for a quote. See [The showroom](#the-showroom).
+- **Showroom:** a tile ticked **Afficher dans le showroom** can be tried in 3D by customers on their own phone. Optional, off by default: their choice comes back as a QR code, ready for a quote. See [The showroom](#the-showroom).
 - **Réglages:** users, roles with 23 permissions, limits, activity log.
 
 ## The showroom
@@ -116,10 +116,12 @@ Customers scan a sign in the shop and try the tiles in 3D rooms, without an acco
 
 1. **Publish a tile.** On the article, tick **Afficher dans le showroom**, photograph one tile on white paper, check its four corners and size, look at the preview, and save. The base unit must be `m²` or `pièce`, with the box under **Autres unités**. The site follows within seconds, also after a new name or price.
 2. **Let customers in.** In **Showroom**, **Affiches et accès**, create a sign and print it in A4. **Carreaux publiés** prints a label that opens the showroom on one tile. Deactivating a sign ends the visits opened with it.
+Customers' projects are off until **Recevoir les projets des clients** is ticked in **Réglages du showroom**. Until then nobody sees them, neither customers nor sellers. With it:
+
 3. **Open a project.** The customer taps **Montrer au vendeur**. Scan the code at the counter or in **Showroom**, or type it. Check the surfaces: HouijiStore counts tiles with the allowance for cuts, then whole boxes when the article has a box.
 4. **Create the quote.** It is an ordinary quote with today's prices. Stock and accounts change only if it is sold at the counter. A second quote for the same project replaces the first while that one is open.
 
-Customers see the name, reference, size and picture of a tile. Prices and "en stock" are off until the owner turns them on, and the quantity in stock, costs and suppliers never leave this PC. Only a role with the permission "Gérer le showroom" publishes tiles and signs. Every seller can open projects.
+Customers see the name, reference, size and picture of a tile. Prices and "en stock" are off until the owner turns them on, and the quantity in stock, costs and suppliers never leave this PC. Only a role with the permission "Gérer le showroom" publishes tiles and signs. When projects are on, every seller can open them.
 
 ### Connect the site
 
@@ -203,6 +205,7 @@ These are starting values, chosen so that the shop can work. The owner should co
 | When does a delivery received by an employee need approval? | No order, any transport or other charge, more than ordered, a price more than 5 % away, a higher VAT rate, or a stamp above 1 DT | The 5 % is in Réglages. Role permission "Approuver les commandes fournisseurs" |
 | Who corrects a wrong payment, expense or cost? | The administrator, with a reason | Not a setting, see [decision 24](decisions.md) |
 | Do customers see prices and availability in the showroom? | No | Showroom, Réglages du showroom |
+| Can customers leave a project for the seller? | No | Showroom, Réglages du showroom |
 | Are tiles of a project sold in whole boxes? | Yes when the article has a box. The seller can change the quantity | Not a setting |
 | Who sees supplier prices on orders? | Those who prepare or approve orders. Someone who only receives does not | Role permission "Préparer les commandes fournisseurs" |
 | Can an article be sold when the recorded stock is empty? | Yes, and it shows on the home page. Look at "Stock négatif" and "À vérifier" every day | Not a setting, see [decision 4](decisions.md) |

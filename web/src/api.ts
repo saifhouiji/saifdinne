@@ -10,7 +10,7 @@ import type { Waiting } from './queue.ts';
 
 export type { Product, SaleInput, Settings, Waiting };
 export type Row = Record<string, any>;
-export interface Me { setup: boolean; securePort?: number | null; user: { id: number; name: string; permissions: Permission[] } | null; settings: Settings | null }
+export interface Me { setup: boolean; securePort?: number | null; /** Customers' projects from the showroom are turned on. */ projects?: boolean; user: { id: number; name: string; permissions: Permission[] } | null; settings: Settings | null }
 export interface Customer { id: number; name: string; phone: string; address: string; taxId: string; kind: 'individual' | 'pro'; creditLimit: number; note: string; active: boolean; balance: number }
 
 export class ApiError extends Error {
