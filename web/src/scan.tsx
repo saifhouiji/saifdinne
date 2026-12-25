@@ -108,7 +108,7 @@ function SecureAddress() {
   if (!securePort) return <div className="notice warn">La caméra demande une adresse sécurisée, et elle n'est pas disponible sur le poste principal. Prévenez la personne qui s'en occupe.</div>;
   // Each address has its own storage: sales kept here would not follow.
   if (waiting.length) return <div className="notice warn">Des ventes attendent d'être envoyées depuis cette page. Attendez leur envoi, puis touchez de nouveau « Scanner ».</div>;
-  return <><p>Le navigateur n'autorise la caméra que sur l'adresse sécurisée de Rackwell. Ouvrez-la, puis gardez-la dans vos favoris ou sur l'écran d'accueil.</p>
+  return <><p>Le navigateur n'autorise la caméra que sur l'adresse sécurisée de HouijiStore. Ouvrez-la, puis gardez-la dans vos favoris ou sur l'écran d'accueil.</p>
     <p className="sub" style={{ marginTop: 10 }}>Le téléphone affichera un avertissement, parce que l'adresse appartient à votre magasin et pas à un site connu. Touchez « Paramètres avancés » ou « Afficher les détails », puis continuez vers le site. L'avertissement peut revenir de temps en temps.</p>
     {JSON.parse(sessionStorage.getItem('cart') ?? 'null')?.lines?.length > 0 && <p className="notice warn" style={{ margin: '14px 0 0' }}>Le panier en cours ne suivra pas. Terminez cette vente d'abord, ou mettez-la en attente.</p>}
     <footer><a className="button primary" href={`https://${location.hostname}:${securePort}${location.pathname}${location.search}`}>Ouvrir l'adresse sécurisée</a></footer></>;

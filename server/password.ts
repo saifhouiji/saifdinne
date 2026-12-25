@@ -1,5 +1,5 @@
 /**
- * For an administrator who forgot the password. Run on the main PC, where the data is; Rackwell can stay open.
+ * For an administrator who forgot the password. Run on the main PC, where the data is; HouijiStore can stay open.
  *   npm run password                    lists the administrators
  *   npm run password -- <identifiant>   prints a new password and signs the account out everywhere
  */

@@ -7,7 +7,7 @@ Short records of choices that would be costly to change.
 The shop must sell during internet cuts. A server on the local network does that without any synchronisation between a cloud and the shop, which is the hardest part to get right. SQLite needs no administration, and a backup is one file.
 
 *Cost:* the main PC is a single point of failure, so backups outside it matter. No access from home for now.
-*Revisit when:* a second shop, or remote access, becomes a real need. [Decision 10](#10-how-rackwell-grows) compares the options.
+*Revisit when:* a second shop, or remote access, becomes a real need. [Decision 10](#10-how-houijistore-grows) compares the options.
 
 ## 2. Whole numbers only
 
@@ -31,7 +31,7 @@ A discount or credit limit may be exceeded, or a basket on hold sold twice, in a
 
 ## 7. One database per business
 
-If Rackwell is sold to other shops, each gets its own database file. It isolates their data completely and keeps every query simple. There is no `tenant_id` column.
+If HouijiStore is sold to other shops, each gets its own database file. It isolates their data completely and keeps every query simple. There is no `tenant_id` column.
 
 ## 8. Permissions per action, not per role
 
@@ -41,7 +41,7 @@ Roles are lists of permissions that the administrator edits. The server checks e
 
 Reordering uses minimum and maximum stock. Search uses synonyms and tolerates one typing mistake per word. Forecasting needs about a year of real sales first.
 
-## 10. How Rackwell grows
+## 10. How HouijiStore grows
 
 **Status:** proposed by Claude on 2026-12-22, to be confirmed by saif.
 
@@ -73,7 +73,7 @@ A shop PC will be slower, but there is wide room. Volume is not a reason to leav
 **Consequences.** Updates reach each shop as a package, not by themselves. Losing the PC loses at most the last hour, if a second copy is on another disk; without one, it loses everything.
 
 **When to move.**
-- *Access from home:* put a private network such as a VPN in front of A first. No change to Rackwell.
+- *Access from home:* put a private network such as a VPN in front of A first. No change to HouijiStore.
 - *A few other businesses:* one instance and one database file for each, on their PC or on one server behind HTTPS. Decision 7 already allows it.
 - *One business with several shops sharing stock in real time:* move to B. All the SQL is in `server/`, but it uses SQLite functions and synchronous calls, so this is a real project, and the shop then depends on its connection. Do not start it before a second shop exists.
 
@@ -132,7 +132,7 @@ All stock changes pass through one function, which refuses it. Removing a shelf 
 
 **Status:** 20 and 21 were made by Claude on 2026-12-24, to be confirmed by saif.
 
-A photo of a purchase paper is turned into a draft by PP-OCRv6 (small), a free reader (Apache 2.0) that runs inside Rackwell. It needs no account, no internet and no payment, and runs on the Rackwell server. Host it on the shop PC to keep images on site. It adds about 50 MB to the program. It replaced Tesseract, which lost figures on photographed papers and could not read handwriting.
+A photo of a purchase paper is turned into a draft by PP-OCRv6 (small), a free reader (Apache 2.0) that runs inside HouijiStore. It needs no account, no internet and no payment, and runs on the HouijiStore server. Host it on the shop PC to keep images on site. It adds about 50 MB to the program. It replaced Tesseract, which lost figures on photographed papers and could not read handwriting.
 
 Its weakness is accuracy, so nothing relies on it alone. Columns are recognised because quantity × price gives the amount, which works for layouts never seen before. The same arithmetic then points at wrong figures. A value that cannot be read stays empty, and a note written across the page is shown but never used. The quantity delivered is always given by a person, not taken from the paper.
 
@@ -183,18 +183,28 @@ Every open screen asks for the articles changed since its last look, every 20 se
 
 There is no e-mail and no security question. Whoever can open PowerShell as administrator on the main PC already holds the data, so a command there adds no new risk. The reset shows on the home page.
 
-## 28. The showroom is a window, and Rackwell always makes the call
+## 28. The showroom is a window, and HouijiStore always makes the call
 
 **Status:** made by Claude on 2026-12-25 from saif's brief, to be confirmed by saif.
 
-Customers need the showroom when this PC is off, and this PC must not be reachable from the internet. So the site has its own hosting and its own copy of what customers may see, and Rackwell sends that copy and fetches the projects. The site cannot call Rackwell. If someone broke into the site, they would find public tiles and anonymous projects, not the business.
+Customers need the showroom when this PC is off, and this PC must not be reachable from the internet. So the site has its own hosting and its own copy of what customers may see, and HouijiStore sends that copy and fetches the projects. The site cannot call HouijiStore. If someone broke into the site, they would find public tiles and anonymous projects, not the business.
 
-Rackwell sends the whole list each time instead of the changes. It is small, sending it twice is harmless, and the site can never drift from the shop. It is built from a short list of fields, so a new column in the articles is not published by accident.
+HouijiStore sends the whole list each time instead of the changes. It is small, sending it twice is harmless, and the site can never drift from the shop. It is built from a short list of fields, so a new column in the articles is not published by accident.
 
-A project holds surfaces and articles, never prices or quantities. A phone can send anything, so Rackwell looks up each article, counts the tiles and applies today's prices itself.
+A project holds surfaces and articles, never prices or quantities. A phone can send anything, so HouijiStore looks up each article, counts the tiles and applies today's prices itself.
 
 The key is not in the settings, because every signed-in person receives those. The pictures of the tiles are in the database, unlike the photographed papers: they are few and small, and each backup then has them.
 
 *A printed code does not prove that someone is in the shop:* it can be photographed. The answer today is to deactivate the sign. A code that changes on a screen would be stricter, and would be one more way to open a visit.
 
 *Revisit when:* projects have several rooms. The format already allows it, the showroom sends one for now.
+
+## 29. The program is called HouijiStore, and its inside keeps the first name
+
+**Status:** the name was chosen by saif on 2026-12-25. What stays was decided by Claude.
+
+The program was first called Rackwell. Everything a person reads now says HouijiStore. The shop's own name, printed on tickets and invoices, is a setting and does not change.
+
+These keep the first name: the database file and its daily copies, the folders in `Program Files` and `ProgramData`, the Windows task, the `RACKWELL_…` variables, the sales waiting in each browser, and the calls to the showroom. Renaming them would show nothing new to anyone, and a mistake there could make a shop open on an empty database or lose a sale that was not sent yet.
+
+*Revisit when:* a new installation format is made for another reason.

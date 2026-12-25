@@ -24,7 +24,7 @@ export async function certificate(file: string) {
     const pem = readFileSync(file, 'utf8');
     try { if (Date.parse(new X509Certificate(pem).validTo) > Date.now() + 30 * 864e5) return pem; } catch { /* Damaged: make a new one. */ }
   }
-  const { private: key, cert } = await generate([{ name: 'commonName', value: 'Rackwell' }], {
+  const { private: key, cert } = await generate([{ name: 'commonName', value: 'HouijiStore' }], {
     keyType: 'ec', algorithm: 'sha256',
     // Apple refuses certificates valid for more than 825 days.
     notBeforeDate: new Date(Date.now() - 864e5), notAfterDate: new Date(Date.now() + 800 * 864e5),

@@ -1,2 +1,2 @@
-{ "name": "Rackwell", "short_name": "Rackwell", "lang": "fr", "start_url": "/", "display": "standalone", "background_color": "#eef1f2", "theme_color": "#17242b",
+{ "name": "HouijiStore", "short_name": "HouijiStore", "lang": "fr", "start_url": "/", "display": "standalone", "background_color": "#eef1f2", "theme_color": "#17242b",
   "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

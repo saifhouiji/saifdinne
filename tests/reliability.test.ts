@@ -52,7 +52,7 @@ test('every confirmed sale survives when the program is killed in the middle of 
   } finally { db.close(); }
 });
 
-test('an administrator who forgot the password gets a new one on the main PC, while Rackwell runs', async t => {
+test('an administrator who forgot the password gets a new one on the main PC, while HouijiStore runs', async t => {
   const dir = folder(t), server = await start(t, dir, await freePort());
   await server.post('/setup', { ...account, name: 'Patron', shopName: 'Test' });
   await server.post('/users', { name: 'Vendeur', username: 'vendeur', password: 'motdepasse', roleId: 2, active: true });

@@ -1,8 +1,8 @@
 # Installs the real package on a throwaway machine (CI only), then breaks things on purpose.
 $ErrorActionPreference = 'Stop'
-if (-not $env:CI) { throw 'This test installs and removes Rackwell. It only runs in CI.' }
+if (-not $env:CI) { throw 'This test installs and removes HouijiStore. It only runs in CI.' }
 $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-$package = Resolve-Path "package\Rackwell-$version"
+$package = Resolve-Path "package\HouijiStore-$version"
 $base = 'http://127.0.0.1:3000/api'
 $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
 function Post($path, $body) { Invoke-RestMethod "$base$path" -Method Post -Body ($body | ConvertTo-Json -Depth 5) -ContentType 'application/json' -WebSession $session }
@@ -45,7 +45,7 @@ Check (Wait-Version $version) 'starts again by itself after a crash'
 $told = powershell -NoProfile -ExecutionPolicy Bypass -File "$package\installer.ps1" -MotDePasse patron | Out-String
 Check ($told -match '\b(\w{4}-\w{4}-\w{4})\b') 'a new password for an administrator who forgot it'
 Post '/login' @{ username = 'patron'; password = $Matches[1] } | Out-Null
-Check (@(Invoke-RestMethod "$base/customers" -WebSession $session)[0].name -eq 'Client gardé') 'it opens the account, without stopping Rackwell'
+Check (@(Invoke-RestMethod "$base/customers" -WebSession $session)[0].name -eq 'Client gardé') 'it opens the account, without stopping HouijiStore'
 
 $broken = Copy-Package 'broken' '99.0.0'
 # Worse than a crash at start: it also damages the data first.
@@ -54,9 +54,13 @@ Check ((Install $broken @('-Attente', '15')) -ne 0) 'a broken update is refused'
 Check (Wait-Version $version) 'the old version is back'
 Check (@(Invoke-RestMethod "$base/customers" -WebSession $session)[0].name -eq 'Client gardé') 'with its data'
 
+# A shop installed under the first name of the program has the old shortcut.
+$desktop = Join-Path $env:PUBLIC 'Desktop'
+Set-Content "$desktop\Rackwell.url" 'old'
 $next = Copy-Package 'next' '99.0.1'
 Check ((Install $next) -eq 0) 'a good update'
 Check ((Invoke-RestMethod "$base/health").version -eq '99.0.1') 'the new version answers'
+Check ((Test-Path "$desktop\HouijiStore.url") -and -not (Test-Path "$desktop\Rackwell.url")) 'one shortcut, with the new name'
 Check (@(Invoke-RestMethod "$base/customers" -WebSession $session)[0].name -eq 'Client gardé') 'the data is still there'
 
 Invoke-WebRequest "$base/backup" -WebSession $session -OutFile "$env:RUNNER_TEMP\retour.db" -UseBasicParsing

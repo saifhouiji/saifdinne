@@ -41,7 +41,7 @@ try {
   const copy = new Database(partial, { readonly: true });
   try {
     if (copy.pragma('quick_check', { simple: true }) !== 'ok') throw new Error('La copie est illisible.');
-    if (!copy.prepare(`SELECT 1 FROM sqlite_schema WHERE name = 'stock_movements'`).get()) throw new Error("Ce fichier n'est pas une base Rackwell.");
+    if (!copy.prepare(`SELECT 1 FROM sqlite_schema WHERE name = 'stock_movements'`).get()) throw new Error("Ce fichier n'est pas une base HouijiStore.");
   } finally { copy.close(); }
   const fd = openSync(partial, 'r+');
   try { fsyncSync(fd); } finally { closeSync(fd); }

@@ -1,5 +1,5 @@
 /**
- * The whole way, with both real programs: a tile is created and photographed in Rackwell, a customer tries it on a phone,
+ * The whole way, with both real programs: a tile is created and photographed in HouijiStore, a customer tries it on a phone,
  * and a seller turns the project into a quote. Needs the tile-showroom repository, built, in ../tile-showroom or SHOWROOM_DIR.
  */
 import assert from 'node:assert/strict';
@@ -32,7 +32,7 @@ const tilePhoto = (page: Page) => page.evaluate(() => {
   return c.toDataURL('image/jpeg', 0.92).split(',')[1]!;
 });
 
-test('from a new tile in Rackwell to the quote of a customer who tried it', { skip: existsSync(join(SITE, 'dist/index.html')) ? false : `no built showroom in ${SITE}` }, async t => {
+test('from a new tile in HouijiStore to the quote of a customer who tried it', { skip: existsSync(join(SITE, 'dist/index.html')) ? false : `no built showroom in ${SITE}` }, async t => {
   const dir = folder(t), port = await freePort(), sitePort = await freePort(), site = `http://localhost:${sitePort}/`;
   const server = await start(t, dir, port), browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const errors: string[] = [], pages: Record<string, Page> = {};
@@ -51,7 +51,7 @@ test('from a new tile in Rackwell to the quote of a customer who tried it', { sk
   await server.post('/setup', { name: 'Patron', shopName: 'Magasin Essai', ...account });
   const { manage: { key } } = await server.get('/showroom');
 
-  // The site is set up once, with the key shown in Rackwell.
+  // The site is set up once, with the key shown in HouijiStore.
   const wrangler = join(SITE, 'node_modules/wrangler/bin/wrangler.js'), env = { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }, state = join(dir, 'site');
   execFileSync(process.execPath, [wrangler, 'd1', 'migrations', 'apply', 'DB', '--local', '--persist-to', state], { cwd: SITE, env, stdio: 'pipe' });
   const run = async () => {
