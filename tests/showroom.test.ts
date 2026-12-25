@@ -12,7 +12,7 @@ import { DT, uid, world } from './helpers.ts';
 
 const jpeg = (n = 0) => Buffer.from([0xff, 0xd8, 0xff, 0xe0, n]);
 const tile = (over: Partial<ShowroomInput> = {}): ShowroomInput => ({ shown: true, width: 300, height: 600, use: 'mur', finish: 'brillant', motif: 'identique', parentId: null, role: null, photo: jpeg(), ...over });
-const conf = { open: true, hours: 24, showPrices: false, showStock: false, whatsapp: '', logo: '' };
+const conf = { open: true, hours: 24, showPrices: false, showStock: false, projects: true, whatsapp: '', logo: '' };
 const CODE = 'PRJABCD2345';
 
 /** Plays the showroom site, on the calls of docs/rackwell.md in its repository. */
@@ -156,6 +156,21 @@ test('a project becomes a quote with today\'s prices, and changes neither stock 
   assert.equal(db.get('SELECT COUNT(*) AS n FROM sales')!.n, 0);
   assert.equal((await room.openProject(employee, CODE)).quote, pro.number);
   assert.equal(room.overview(employee).projects[0]!.quote, pro.number);
+});
+
+test('projects are off until the owner turns them on', async t => {
+  const { s, room, admin, employee, id, project } = await joined(t);
+  s.projects[CODE] = project([id]);
+  assert.equal(s.catalogue.access.projects, true);
+  await room.openProject(employee, CODE);
+  await room.saveSite(admin, { url: s.url, ...conf, projects: false });
+  await room.sync();
+  assert.equal(s.catalogue.access.projects, false);
+  await assert.rejects(room.openProject(employee, CODE), /ne sont pas activés/);
+  assert.throws(() => room.quote(employee, CODE, { id: uid(), customerId: null, lines: [{ productId: id, unitId: null, qty: DT }] }), /ne sont pas activés/);
+  assert.deepEqual(room.overview(employee).projects, []);
+  const fresh = world();
+  assert.equal(new Showroom(fresh.db).overview(fresh.admin).manage!.conf.projects, false);
 });
 
 test('without internet the last copy opens, and an unreadable project does not', async t => {

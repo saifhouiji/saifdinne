@@ -25,7 +25,7 @@ function savedBasket(): Basket {
 }
 
 export function Pos({ banner }: { banner: boolean }) {
-  const { settings, can, toast, print, user } = useSession();
+  const { settings, can, toast, print, user, projects } = useSession();
   const { data: products, error } = useProducts();
   const { data: customers } = useCustomers();
   const { data: cash } = useApi('/cash', true);
@@ -86,7 +86,7 @@ export function Pos({ banner }: { banner: boolean }) {
   const change = (key: string, patch: Partial<CartLine>) => setCart(c => c.map(l => (l.key === key ? { ...l, ...patch } : l)));
   const reset = () => { saleId.current = uid(); setCart([]); setCustomer(null); setDraftId(null); setQ(''); setView('find'); };
   /** The code on a customer's phone, from the showroom, opens their project. */
-  const openProject = (text: string) => { const code = projectCode(text); if (code) navigate(`/showroom/projets/${code}`); return code; };
+  const openProject = (text: string) => { const code = projects ? projectCode(text) : null; if (code) navigate(`/showroom/projets/${code}`); return code; };
   const enter = () => {
     if (openProject(q)) return;
     const hits = products ? codeOwners(products, q) : [], hit = hits[0];

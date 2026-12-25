@@ -15,12 +15,15 @@ export interface ShowroomConf {
   open: boolean;
   /** How long a customer stays in after scanning a sign. */
   hours: number;
-  showPrices: boolean; showStock: boolean; whatsapp: string;
+  showPrices: boolean; showStock: boolean;
+  /** Customers can leave their choice with the shop, and sellers open it to make a quote. */
+  projects: boolean;
+  whatsapp: string;
   /** A small picture written as a data address, or empty. */
   logo: string;
 }
-/** Prices and stock stay in the shop until the owner chooses to show them. */
-const DEFAULT_CONF: ShowroomConf = { open: true, hours: 24, showPrices: false, showStock: false, whatsapp: '', logo: '' };
+/** Prices, stock and projects stay off until the owner chooses them. */
+const DEFAULT_CONF: ShowroomConf = { open: true, hours: 24, showPrices: false, showStock: false, projects: false, whatsapp: '', logo: '' };
 /** This PC or the shop's own network. The whole host is matched: 10.exemple.com is on the internet. */
 const LOCAL = /^(localhost|(127|10)(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2}|\[::1\])(?=[:/]|$)/;
 const RESEND = 3600_000, RETRY = 60_000, TICK = 15_000;
@@ -110,6 +113,13 @@ function site(db: Db) {
   return { ...r, conf: { ...DEFAULT_CONF, ...JSON.parse(r.conf) } as ShowroomConf };
 }
 
+/** Read at each start of the interface, so it does not create the site's key. */
+export function takesProjects(db: Db) {
+  const conf = db.get('SELECT conf FROM showroom')?.conf as string | undefined;
+  return !!conf && !!(JSON.parse(conf) as Partial<ShowroomConf>).projects;
+}
+const needProjects = (db: Db) => { if (!takesProjects(db)) fail("Les projets des clients ne sont pas activés. L'administrateur peut le faire dans « Showroom ».", 'projects_off', 409); };
+
 /** Everything customers may see, and nothing else: no cost, no quantity in stock, no supplier. */
 export function catalogue(db: Db) {
   const { conf } = site(db), problems: { id: number; name: string; error: string }[] = [];
@@ -125,7 +135,7 @@ export function catalogue(db: Db) {
     }];
   });
   const signs = db.all('SELECT code FROM showroom_signs WHERE active = 1 ORDER BY code').map(s => s.code as string);
-  return { sent: { shop: { name: settings(db).shopName, whatsapp: conf.whatsapp, logo: conf.logo }, access: { open: conf.open, hours: conf.hours, signs }, tiles }, problems };
+  return { sent: { shop: { name: settings(db).shopName, whatsapp: conf.whatsapp, logo: conf.logo }, access: { open: conf.open, hours: conf.hours, signs, projects: conf.projects }, tiles }, problems };
 }
 
 export class Showroom {
@@ -193,7 +203,7 @@ export class Showroom {
     const { db } = ctx, owner = can(ctx, 'showroom.write');
     if (!owner) need(ctx, 'sales.sell');
     const at = site(db);
-    const projects = can(ctx, 'sales.sell') ? db.all<{ code: string; at: string; openedAt: string; project: string; user: string; quote: string | null; sale: string | null }>(`SELECT p.code, p.at, p.opened_at AS openedAt, p.project, u.name AS user, d.number AS quote, s.number AS sale FROM showroom_projects p JOIN users u ON u.id = p.user_id
+    const projects = at.conf.projects && can(ctx, 'sales.sell') ? db.all<{ code: string; at: string; openedAt: string; project: string; user: string; quote: string | null; sale: string | null }>(`SELECT p.code, p.at, p.opened_at AS openedAt, p.project, u.name AS user, d.number AS quote, s.number AS sale FROM showroom_projects p JOIN users u ON u.id = p.user_id
       LEFT JOIN drafts d ON d.id = p.draft_id LEFT JOIN sales s ON s.id = d.sale_id ORDER BY p.opened_at DESC LIMIT 50`).map(({ project, ...p }) => ({ ...p, rooms: (JSON.parse(project) as Project).rooms.map(r => r.name) })) : [];
     if (!owner) return { url: at.url, projects };
     const { sent, problems } = catalogue(db), names = new Map(sent.tiles.map(t => [t.id, t.name]));
@@ -245,6 +255,7 @@ export class Showroom {
   /** The customer's project. Fetched again at each opening, because the customer may have changed it; without internet, the last copy is used. */
   async openProject(ctx: Ctx, typed: string) {
     need(ctx, 'sales.sell');
+    needProjects(ctx.db);
     const code = projectCode(typed) ?? fail("Ce n'est pas un code de projet. Il commence par PRJ.");
     let away = '';
     try {
@@ -282,6 +293,7 @@ export class Showroom {
   quote(ctx: Ctx, code: string, input: { id: string; customerId: number | null; lines: { productId: number; unitId: number | null; qty: number }[] }) {
     need(ctx, 'sales.sell');
     const { db } = ctx;
+    needProjects(db);
     return db.tx(() => {
       const project = db.get('SELECT p.draft_id, d.closed FROM showroom_projects p LEFT JOIN drafts d ON d.id = p.draft_id WHERE p.code = ?', code) ?? fail('Projet introuvable.', 'not_found', 404);
       const customer = input.customerId ? db.get('SELECT kind FROM customers WHERE id = ? AND active = 1', input.customerId) ?? fail('Client introuvable.', 'not_found', 404) : null;

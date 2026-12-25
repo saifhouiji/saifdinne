@@ -195,6 +195,8 @@ A project holds surfaces and articles, never prices or quantities. A phone can s
 
 The key is not in the settings, because every signed-in person receives those. The pictures of the tiles are in the database, unlike the photographed papers: they are few and small, and each backup then has them.
 
+Projects are built and tested but off by default: on 2026-12-25 saif did not need them yet. The server refuses them on both sides while they are off, so the switch is not only a hidden button.
+
 *A printed code does not prove that someone is in the shop:* it can be photographed. The answer today is to deactivate the sign. A code that changes on a screen would be stricter, and would be one more way to open a visit.
 
 *Revisit when:* projects have several rooms. The format already allows it, the showroom sends one for now.
