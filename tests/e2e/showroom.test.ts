@@ -125,6 +125,20 @@ test('from a new tile in HouijiStore to the quote of a customer who tried it', {
   await shot(customer, 'client-piece');
   assert.doesNotMatch(await customer.innerText('body'), /32|en stock/, 'no price and no stock unless the owner shows them');
   await customer.click('text=Terminer');
+  await customer.waitForSelector('text=Votre choix');
+  assert.equal(await customer.locator('text=Montrer au vendeur').count(), 0, 'projects are off until the owner turns them on');
+  await owner.goto(`http://localhost:${port}/showroom`);
+  await owner.getByRole('button', { name: 'Carreaux publiés' }).or(owner.getByRole('tab', { name: 'Carreaux publiés' })).waitFor();
+  assert.equal(await owner.getByText('Projets des clients').count(), 0);
+  await owner.goto(`http://localhost:${port}/showroom?onglet=reglages`);
+  await owner.getByLabel('Recevoir les projets des clients').check();
+  await shot(owner, 'reglages');
+  await owner.getByRole('button', { name: 'Enregistrer' }).click();
+  await owner.getByText('Projets des clients', { exact: true }).waitFor();
+  for (let i = 0; !(await server.get('/showroom')).manage.upToDate; i++) { assert.ok(i < 50); await new Promise(r => setTimeout(r, 200)); }
+  await customer.reload();
+  await settled();
+  await customer.click('text=Terminer');
   await customer.locator('.lines input').first().fill('10');
   await customer.click('text=Montrer au vendeur');
   const code = await customer.innerText('.project b');

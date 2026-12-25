@@ -20,7 +20,7 @@ import { PAPERS, PrintQueue, type Paper } from './printing.ts';
 import * as purchases from './purchases.ts';
 import * as reports from './reports.ts';
 import * as sales from './sales.ts';
-import { articleOf, photoOf, saveArticle, Showroom } from './showroom.ts';
+import { articleOf, photoOf, saveArticle, Showroom, takesProjects } from './showroom.ts';
 import * as stock from './stock.ts';
 
 z.config(z.locales.fr());
@@ -78,7 +78,7 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
   app.get('/api/health', async () => { db.get('SELECT COUNT(*) FROM settings'); return { ok: true, version: VERSION }; });
   app.get('/api/me', async req => {
     const user = auth.userFromToken(db, req.cookies[COOKIE]);
-    return { setup: auth.needsSetup(db), user: user && { id: user.id, name: user.name, permissions: [...user.permissions] }, settings: user ? settings(db) : null, securePort: opts.securePort ?? null };
+    return { setup: auth.needsSetup(db), user: user && { id: user.id, name: user.name, permissions: [...user.permissions] }, settings: user ? settings(db) : null, securePort: opts.securePort ?? null, projects: !!user && takesProjects(db) };
   });
   app.post('/api/setup', async (req, reply) => {
     const b = z.object({ name, username, password, shopName: name }).parse(req.body);
@@ -128,7 +128,7 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
     const photo = photoOf(ctxOf(req), String((req.params as any).hash));
     return reply.header('Content-Type', 'image/jpeg').header('Cache-Control', 'private, max-age=31536000, immutable').send(photo);
   });
-  post('/showroom', z.object({ url: z.string().max(300), open: z.boolean(), hours: z.number().int().min(1).max(720), showPrices: z.boolean(), showStock: z.boolean(),
+  post('/showroom', z.object({ url: z.string().max(300), open: z.boolean(), hours: z.number().int().min(1).max(720), showPrices: z.boolean(), showStock: z.boolean(), projects: z.boolean(),
     whatsapp: z.string().trim().max(30).refine(v => !v || /^(\d{8}|\d{10,15})$/.test(v.replace(/\D/g, '').replace(/^00/, '')), "Le numéro WhatsApp n'est pas valable."),
     logo: z.string().max(400_000, 'Ce logo est trop lourd.').regex(/^(data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*)?$/, "Ce logo n'est pas valable.") }), (ctx, b) => showroom.saveSite(ctx, b));
   post('/showroom/signs', z.object({ code: z.string().regex(/^[A-Z2-9]{8}$/).optional(), name, active: z.boolean() }), (ctx, b) => showroom.saveSign(ctx, b));

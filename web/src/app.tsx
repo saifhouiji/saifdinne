@@ -20,10 +20,10 @@ import { Field, Loading, SessionContext } from './ui.tsx';
 
 const Plan = lazy(() => import('./pages/plan.tsx'));
 
-const NAV: [string, string, typeof Home, Permission | null, Permission?][] = [
+const NAV: [string, string, typeof Home, Permission | null][] = [
   ['/', 'Accueil', Home, null], ['/vente', 'Comptoir', ShoppingCart, 'sales.sell'], ['/caisse', 'Caisse', Wallet, 'cash.use'], ['/ventes', 'Ventes', Receipt, 'sales.sell'],
   ['/articles', 'Articles', Boxes, null], ['/achats', 'Achats', Truck, 'stock.receive'], ['/stock', 'Stock', ClipboardList, 'stock.move'], ['/plan', 'Plan', MapIcon, null],
-  ['/clients', 'Clients', Users, null], ['/showroom', 'Showroom', Sofa, 'sales.sell', 'showroom.write'], ['/impression', 'Impression', Printer, 'sales.sell'], ['/rapports', 'Rapports', BarChart3, 'finance.view'], ['/reglages', 'Réglages', Gear, 'admin'],
+  ['/clients', 'Clients', Users, null], ['/showroom', 'Showroom', Sofa, 'showroom.write'], ['/impression', 'Impression', Printer, 'sales.sell'], ['/rapports', 'Rapports', BarChart3, 'finance.view'], ['/reglages', 'Réglages', Gear, 'admin'],
 ];
 
 export function App() {
@@ -90,7 +90,7 @@ function Shell({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
   const session = useMemo(() => {
     const perms = new Set(user.permissions);
     return {
-      user, settings: me.settings!, securePort: me.securePort ?? null, reloadMe, can: (p: Permission) => perms.has(p),
+      user, settings: me.settings!, securePort: me.securePort ?? null, projects: !!me.projects, reloadMe, can: (p: Permission) => perms.has(p),
       toast: (text: string, bad?: boolean) => {
         const id = Math.random();
         setToasts(t => [...t.slice(-2), { id, text, bad }]);
@@ -125,7 +125,7 @@ function Shell({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', follow); window.removeEventListener('focus', follow); };
   }, []);
 
-  const items = NAV.filter(([, , , p, or]) => !p || session.can(p) || (or && session.can(or)));
+  const items = NAV.filter(([to, , , p]) => !p || session.can(p) || (to === '/showroom' && session.projects && session.can('sales.sell')));
   const mine = waiting.filter(w => isOwn(w, user.id, shop));
   return <SessionContext.Provider value={session}>
     <div className="shell">
