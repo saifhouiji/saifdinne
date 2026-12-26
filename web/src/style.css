@@ -192,7 +192,7 @@ dialog > header { display: flex; justify-content: space-between; align-items: ce
 .paper { display: none; }
 @page ticket { margin: 3mm; } @page a4 { size: A4; margin: 14mm; } @page label { size: 50mm 30mm; margin: 0; }
 @media print {
-  html, body { background: #fff; } #root > *:not(.paper), dialog, .toasts { display: none !important; }
+  :root, body { background: #fff; } #root > *:not(.paper), dialog, .toasts { display: none !important; }
   .paper { display: block; color: #000; } .paper.ticket { page: ticket; width: 72mm; font-size: 12px; } .paper.a4 { page: a4; font-size: 13px; } .paper.label { page: label; }
   .paper th { color: #000; } .paper table { margin: 8px 0; } .paper td, .paper th { padding: 3px 4px; } .paper.ticket td:first-child, .paper.ticket th:first-child { padding-left: 0; } .paper.ticket td:last-child, .paper.ticket th:last-child { padding-right: 0; } .paper .center { text-align: center; } .paper .logo { display: block; height: 20mm; margin-bottom: 3mm; } .paper .big { font-size: 1.35em; font-weight: 700; } .paper .split { display: flex; justify-content: space-between; gap: 20px; } .paper tr { break-inside: avoid; }
   .tag { width: 50mm; height: 30mm; padding: 1.5mm 2mm; overflow: hidden; break-after: page; display: flex; flex-direction: column; justify-content: space-between; font-size: 9px; line-height: 1.15; } .tag:last-child { break-after: auto; } .tag b { font-size: 10px; } .tag .split { gap: 4px; align-items: baseline; } .tag .big { font-size: 14px; } .tag svg { width: 100%; height: 11mm; } .tag.place { align-items: center; justify-content: center; font-size: 27px; font-weight: 750; font-stretch: 80%; } .tag.place svg { height: 13mm; }
