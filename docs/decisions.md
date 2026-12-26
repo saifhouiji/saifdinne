@@ -43,7 +43,7 @@ Reordering uses minimum and maximum stock. Search uses synonyms and tolerates on
 
 ## 10. How Rackwell grows
 
-**Status:** proposed by Claude on 2026-12-22, to be confirmed by saif.
+**Status** · Proposed on 2026-12-22. Pending confirmation from Saif.
 
 **Context.** One shop and one warehouse today; other shops or a subscription service perhaps later. The shop has to sell during internet cuts. One person maintains the software. The real number of articles and sales is not known yet, so the figures below use invented volumes.
 
@@ -100,7 +100,7 @@ A phone asks for a document, and a browser window on the PC that has the printer
 
 ## 14. A sale is on the device before it is on its way
 
-**Status:** 14 to 19 were made by Claude on 2026-12-22 after a review of the program, to be confirmed by saif.
+**Status** · Decisions 14–19 were proposed after the 2026-12-22 application review. Pending confirmation from Saif.
 
 The counter writes each sale to the storage of the browser, one record per sale, before sending it, and erases that record once the server has answered. A lost answer, a closed tab or a browser that stops cannot lose it. Two tabs cannot overwrite each other, because no list is shared.
 
@@ -130,7 +130,7 @@ All stock changes pass through one function, which refuses it. Removing a shelf 
 
 ## 20. Papers are read on the main PC, and people decide
 
-**Status:** 20 and 21 were made by Claude on 2026-12-24, to be confirmed by saif.
+**Status** · Decisions 20 and 21 were proposed on 2026-12-24. Pending confirmation from Saif.
 
 A photo of a purchase paper is turned into a draft by PP-OCRv6 (small), a free reader (Apache 2.0) that runs inside Rackwell. It needs no account, no internet and no payment, and runs on the Rackwell server. Host it on the shop PC to keep images on site. It adds about 50 MB to the program. It replaced Tesseract, which lost figures on photographed papers and could not read handwriting.
 
@@ -147,7 +147,7 @@ The browser can render PDF pages. An optional local vision model can propose a s
 
 ## 22. An invoice that does not add up can be accepted, never silently
 
-**Status:** made by Claude on 2026-12-24 from the two problems found in the first version, to be confirmed by saif.
+**Status** · Proposed on 2026-12-24 to address two problems in the first version. Pending confirmation from Saif.
 
 Programs round differently, so a gap of 10 millimes, or 2 per line on long invoices, is not a problem. When everything invoiced has arrived, the debt is the total printed on the invoice, to the millime. When only a part has arrived, it is the value of that part, with the charges and the stamp.
 
@@ -163,7 +163,7 @@ The daily copy and the restore always bring the database back, and list the pape
 
 ## 24. A wrong amount is corrected beside the entry, by the administrator
 
-**Status:** 24 to 27 were made by Claude on 2026-12-24 after a full review, to be confirmed by saif.
+**Status** · Decisions 24–27 were proposed after the full review on 2026-12-24. Pending confirmation from Saif.
 
 An amount typed wrong used to stay for ever. Editing it in place would make the past change without a trace, so the account keeps its first entry and gets a second one with the difference. The payment used in the reports takes the right amount. The till that counted the money gets the difference too, even when it is closed, because the drawer was right and only the expected amount was wrong.
 
