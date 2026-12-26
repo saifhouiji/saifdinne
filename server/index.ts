@@ -18,7 +18,7 @@ const db = new Db(where.file, (raw, version) => {
   raw.prepare('VACUUM INTO ?').run(join(where.dir, `avant-mise-a-jour-v${version}-${now().replace(/\D/g, '').slice(0, 14)}.db`));
 });
 const backups = new Backups(where);
-const opts: Parameters<typeof buildApp>[1] = { backups, photos: photosOf(where.file) };
+const opts: Parameters<typeof buildApp>[1] = { backups, photos: photosOf(where.file), publish: true };
 const app = buildApp(db, opts);
 
 let closing = false;

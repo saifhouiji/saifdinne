@@ -281,4 +281,24 @@ CREATE TABLE supplier_codes (
   supplier_id INTEGER NOT NULL REFERENCES suppliers(id), key TEXT NOT NULL, product_id INTEGER NOT NULL REFERENCES products(id), unit_id INTEGER REFERENCES product_units(id),
   at TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id), PRIMARY KEY (supplier_id, key)
 ) STRICT;
+`, `
+/* The showroom site. The key opens it to this shop only, so it is not in "settings", which every signed-in person receives. */
+CREATE TABLE showroom (
+  id INTEGER PRIMARY KEY CHECK (id = 1), url TEXT NOT NULL DEFAULT '', key TEXT NOT NULL, conf TEXT NOT NULL,
+  sent TEXT NOT NULL DEFAULT '', sent_at TEXT, refused TEXT NOT NULL DEFAULT '[]'
+) STRICT;
+CREATE TABLE showroom_signs (code TEXT PRIMARY KEY, name TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL) STRICT;
+/* Straightened pictures, named by the SHA-256 of their content. They are small, and in the database every backup has them. */
+CREATE TABLE showroom_photos (hash TEXT PRIMARY KEY, jpeg BLOB NOT NULL) STRICT;
+CREATE TABLE showroom_articles (
+  product_id INTEGER PRIMARY KEY REFERENCES products(id), shown INTEGER NOT NULL, width INTEGER NOT NULL CHECK (width > 0), height INTEGER NOT NULL CHECK (height > 0),
+  use TEXT NOT NULL CHECK (use IN ('mur','sol','partout')), finish TEXT NOT NULL CHECK (finish IN ('brillant','satine','mat')), motif TEXT NOT NULL CHECK (motif IN ('identique','rosace','varie')),
+  parent_id INTEGER REFERENCES showroom_articles(product_id), role TEXT CHECK (role IN ('f','d','l')), photo TEXT REFERENCES showroom_photos(hash),
+  CHECK ((parent_id IS NULL) = (role IS NULL)), CHECK (shown = 0 OR photo IS NOT NULL)
+) STRICT;
+/* Projects a seller has opened, as the customer left them. The site erases them after a month; this copy stays. */
+CREATE TABLE showroom_projects (
+  code TEXT PRIMARY KEY, at TEXT NOT NULL, opened_at TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id), project TEXT NOT NULL, draft_id INTEGER REFERENCES drafts(id)
+) STRICT;
+CREATE INDEX showroom_projects_opened ON showroom_projects(opened_at);
 `];

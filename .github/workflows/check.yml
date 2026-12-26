@@ -48,6 +48,31 @@ jobs:
         with: { name: screenshots, path: test-results, if-no-files-found: ignore }
       - run: npm run volume
       - run: npm audit --omit=dev --audit-level=high
+  showroom:
+    name: From the tile to the quote, with the showroom site
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SHOWROOM_DIR: ${{ github.workspace }}/../tile-showroom
+      BRANCH: ${{ github.head_ref || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      # A change of both programs is tested together when their branches have the same name.
+      - name: Get the showroom
+        run: |
+          url=https://github.com/saifhouiji/tile-showroom
+          git clone --depth 1 --branch "$BRANCH" "$url" "$SHOWROOM_DIR" 2>/dev/null || git clone --depth 1 "$url" "$SHOWROOM_DIR"
+          git -C "$SHOWROOM_DIR" log -1 --oneline
+      - run: npm ci && npm run build
+      - run: npm ci && npm run build
+        working-directory: ${{ github.workspace }}/../tile-showroom
+      - run: npx playwright install --only-shell chromium
+      - run: node --test --test-timeout=120000 tests/e2e/showroom.test.ts
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with: { name: screenshots-showroom, path: test-results, if-no-files-found: ignore }
   windows:
     name: Windows package and installer
     runs-on: windows-latest

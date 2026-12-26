@@ -182,3 +182,21 @@ Every open screen asks for the articles changed since its last look, every 20 se
 ## 27. A forgotten password is reset on the main PC
 
 There is no e-mail and no security question. Whoever can open PowerShell as administrator on the main PC already holds the data, so a command there adds no new risk. The reset shows on the home page.
+
+## 28. The showroom is a window, and Rackwell always makes the call
+
+**Status:** made by Claude on 2026-12-25 from saif's brief, to be confirmed by saif.
+
+Customers need the showroom when this PC is off, and this PC must not be reachable from the internet. So the site has its own hosting and its own copy of what customers may see, and Rackwell sends that copy and fetches the projects. The site cannot call Rackwell. If someone broke into the site, they would find public tiles and anonymous projects, not the business.
+
+Rackwell sends the whole list each time instead of the changes. It is small, sending it twice is harmless, and the site can never drift from the shop. It is built from a short list of fields, so a new column in the articles is not published by accident.
+
+A project holds surfaces and articles, never prices or quantities. A phone can send anything, so Rackwell looks up each article, counts the tiles and applies today's prices itself.
+
+The key is not in the settings, because every signed-in person receives those. The pictures of the tiles are in the database, unlike the photographed papers: they are few and small, and each backup then has them.
+
+Projects are built and tested but off by default: on 2026-12-25 saif did not need them yet. The server refuses them on both sides while they are off, so the switch is not only a hidden button.
+
+*A printed code does not prove that someone is in the shop:* it can be photographed. The answer today is to deactivate the sign. A code that changes on a screen would be stricter, and would be one more way to open a visit.
+
+*Revisit when:* projects have several rooms. The format already allows it, the showroom sends one for now.
