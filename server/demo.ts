@@ -1,5 +1,5 @@
 /**
- * Starts Rackwell on a throwaway database filled with invented examples.
+ * Starts HouijiStore on a throwaway database filled with invented examples.
  * The real data in data/rackwell.db is never touched.
  */
 import { rmSync } from 'node:fs';

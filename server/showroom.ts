@@ -1,5 +1,5 @@
 /**
- * The showroom site, where customers try the tiles. Rackwell decides everything it shows and always makes the calls:
+ * The showroom site, where customers try the tiles. HouijiStore decides everything it shows and always makes the calls:
  * this PC cannot be reached from the internet, and the site keeps working while it is off.
  * The exchange is described in docs/rackwell.md of the tile-showroom repository.
  */

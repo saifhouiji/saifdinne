@@ -1,5 +1,5 @@
 /**
- * Puts a backup in place of the current database. Stop Rackwell first.
+ * Puts a backup in place of the current database. Stop HouijiStore first.
  *   npm run restore                 lists the backups
  *   npm run restore -- <file>       restores one; the replaced database is kept beside it
  */
@@ -18,7 +18,7 @@ if (!choice) {
   stop('Indiquez le fichier à restaurer.');
 }
 const source = [resolve(choice!), join(dir, choice!)].find(existsSync) ?? stop(`Fichier introuvable : ${choice}`);
-if (existsSync(file) && inUse()) stop("Rackwell utilise encore la base. Arrêtez-le avant de restaurer.");
+if (existsSync(file) && inUse()) stop("HouijiStore utilise encore la base. Arrêtez-le avant de restaurer.");
 
 mkdirSync(dirname(file), { recursive: true });
 const incoming = `${file}.restauration`;

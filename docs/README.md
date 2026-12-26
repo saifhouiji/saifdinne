@@ -1,4 +1,4 @@
-# Rackwell
+# HouijiStore
 
 Store management for a hardware shop and its warehouse: stock, purchases, counter sales, customer credit, cash and shelf locations. The interface is in French, amounts are in Tunisian dinars with three decimals.
 
@@ -6,7 +6,7 @@ This is a first version. It has not been used in a real shop yet. Read [Before r
 
 ## Try it
 
-You need [Node.js](https://nodejs.org) 22.18 or later. Check with `node -v`; `npm ci` stops with a message if it is too old. After changing the Node.js version, run `npm ci` again. Prefer it to `npm install`, which can rewrite `package-lock.json` and then block `git pull`. Stop Rackwell first: `npm ci` replaces the `node_modules` folder.
+You need [Node.js](https://nodejs.org) 22.18 or later. Check with `node -v`; `npm ci` stops with a message if it is too old. After changing the Node.js version, run `npm ci` again. Prefer it to `npm install`, which can rewrite `package-lock.json` and then block `git pull`. Stop HouijiStore first: `npm ci` replaces the `node_modules` folder.
 
 ```
 npm ci
@@ -20,17 +20,17 @@ To try it with a phone on the same Wi-Fi, use `npm run demo:phones` and accept t
 
 ## Install in the shop
 
-Rackwell runs on one Windows PC in the shop. Other PCs, tablets and phones on the same network open it in their browser, so an internet cut does not stop anything.
+HouijiStore runs on one Windows PC in the shop. Other PCs, tablets and phones on the same network open it in their browser, so an internet cut does not stop anything.
 
 No version is published yet. Until the Releases page has one, follow [Without the package](#without-the-package).
 
-1. Download `Rackwell-…-windows.zip` from the [Releases page](https://github.com/saifdinne/saifdinne/releases) on the main PC. Right-click it, open **Properties**, tick **Unblock** if it is there, then extract it.
+1. Download `HouijiStore-…-windows.zip` from the [Releases page](https://github.com/saifhouiji/saifdinne/releases) on the main PC. Right-click it, open **Properties**, tick **Unblock** if it is there, then extract it.
 2. Double-click `Installer.cmd` and accept the Windows question. Nothing else has to be installed. (`Demo.cmd` opens the demo without installing.)
 3. Open http://localhost:3000 and create the administrator account. Do this straight away: until it is done, anyone on the network could.
 4. On each phone, connect to the shop Wi-Fi and scan the code shown in **Réglages**, under **Téléphones**. See [Phones and printing](#phones-and-printing). On other PCs, open `http://` followed by the address of the main PC and `:3000`, such as `http://192.168.1.20:3000`. The shop network must be marked **Private** in Windows.
 5. Give the main PC a fixed address in the router, stop it from going to sleep, and connect the PC and the router to a battery backup (UPS).
 
-Rackwell then starts with Windows, before anyone signs in, and starts again by itself if it stops. It runs under an account without administrator rights. Data is in `C:\ProgramData\Rackwell\data` and the log in `C:\ProgramData\Rackwell\journaux`.
+HouijiStore then starts with Windows, before anyone signs in, and starts again by itself if it stops. It runs under an account without administrator rights. Data is in `C:\ProgramData\Rackwell\data` and the log in `C:\ProgramData\Rackwell\journaux`. These folders keep the first name of the program, Rackwell, so that an update always finds the data.
 
 Do not open the port to the internet. Traffic on port 3000 is not encrypted, so use a private Wi-Fi that customers do not share.
 
@@ -66,7 +66,7 @@ A checked copy is made at each start and every hour, one file per day, 30 days k
 These copies are on the same PC, so they do not help if it is stolen or its disk dies. Add a second place, such as a USB disk, from PowerShell opened as administrator in the extracted folder:
 
 ```
-powershell -ExecutionPolicy Bypass -File installer.ps1 -Copie E:\Rackwell
+powershell -ExecutionPolicy Bypass -File installer.ps1 -Copie E:\HouijiStore
 ```
 
 To go back to a backup, use the name of a file in `C:\ProgramData\Rackwell\data\backups`. Sales made after that copy must be entered again. The replaced database is kept beside the new one.
@@ -77,7 +77,7 @@ powershell -ExecutionPolicy Bypass -File installer.ps1 -Restaurer rackwell-2026-
 
 ### Forgotten administrator password
 
-On the main PC, from PowerShell opened as administrator in the extracted folder. Use `?` instead of the name to list the administrators. Rackwell can stay open. An administrator changes the password of anyone else in **Réglages**.
+On the main PC, from PowerShell opened as administrator in the extracted folder. Use `?` instead of the name to list the administrators. HouijiStore can stay open. An administrator changes the password of anyone else in **Réglages**.
 
 ```
 powershell -ExecutionPolicy Bypass -File installer.ps1 -MotDePasse patron
@@ -85,7 +85,7 @@ powershell -ExecutionPolicy Bypass -File installer.ps1 -MotDePasse patron
 
 ### Without the package
 
-On Linux or macOS, or to run from the source: `npm ci`, `npm run build`, then `npm start`. `npm run restore` lists the backups and `npm run restore -- <file>` restores one, with Rackwell stopped. `npm run password -- <name>` gives an administrator a new password.
+On Linux or macOS, or to run from the source: `npm ci`, `npm run build`, then `npm start`. `npm run restore` lists the backups and `npm run restore -- <file>` restores one, with HouijiStore stopped. `npm run password -- <name>` gives an administrator a new password.
 
 | Variable | Default | Use |
 |---|---|---|
@@ -95,14 +95,14 @@ On Linux or macOS, or to run from the source: `npm ci`, `npm run build`, then `n
 | `RACKWELL_DB` | `data/rackwell.db` | Database file |
 | `RACKWELL_BACKUPS` | `backups` beside the database | Folder for daily copies |
 | `RACKWELL_BACKUP_COPY` | unset | Existing folder on another disk that also receives each copy |
-| `HTTPS` | unset | Set to `1` when Rackwell is behind an HTTPS proxy |
+| `HTTPS` | unset | Set to `1` when HouijiStore is behind an HTTPS proxy |
 
 ## What it does
 
 - **Articles:** several units per article (box, metre, kilo), several barcodes, retail and professional prices, price history, synonyms in any language, CSV import and export. The import reads the VAT rate and lists what it does not use before you confirm. One code means one article and one unit; labels are printed for a chosen unit, with its own code and price.
 - **Comptoir:** prices changed on another device arrive by themselves, phone camera, scanner or typed search, typing mistakes tolerated, mixed payments, credit within a limit, invoices that keep the names and addresses of their day, quotes, baskets on hold that can be paid once, choice of the shelf when an article is in several places, returns to the original shelves.
 - **Achats:** orders with approval, partial deliveries, approval for a delivery without an order, with charges or different from its order, average cost including transport, supplier balances, reorder list.
-- **Documents:** photograph a supplier's invoice, delivery note or quote, or a quote of the shop. Rackwell reads it on the main PC, without internet, and proposes a draft beside the photo. See [Photographed documents](#photographed-documents).
+- **Documents:** photograph a supplier's invoice, delivery note or quote, or a quote of the shop. HouijiStore reads it on the main PC, without internet, and proposes a draft beside the photo. See [Photographed documents](#photographed-documents).
 - **Stock:** every change is a movement that cannot be edited, transfers, reported losses with approval, counts that allow sales to continue.
 - **Plan:** racks in 2D and 3D, location codes such as `A01-02-N3`, "where is this article?".
 - **Caisse, clients, rapports:** till opening and closing, account statements, cheques and bills, margin, sleeping stock, requests not served.
@@ -118,23 +118,23 @@ Customers scan a sign in the shop and try the tiles in 3D rooms, without an acco
 2. **Let customers in.** In **Showroom**, **Affiches et accès**, create a sign and print it in A4. **Carreaux publiés** prints a label that opens the showroom on one tile. Deactivating a sign ends the visits opened with it.
 Customers' projects are off until **Recevoir les projets des clients** is ticked in **Réglages du showroom**. Until then nobody sees them, neither customers nor sellers. With it:
 
-3. **Open a project.** The customer taps **Montrer au vendeur**. Scan the code at the counter or in **Showroom**, or type it. Check the surfaces: Rackwell counts tiles with the allowance for cuts, then whole boxes when the article has a box.
+3. **Open a project.** The customer taps **Montrer au vendeur**. Scan the code at the counter or in **Showroom**, or type it. Check the surfaces: HouijiStore counts tiles with the allowance for cuts, then whole boxes when the article has a box.
 4. **Create the quote.** It is an ordinary quote with today's prices. Stock and accounts change only if it is sold at the counter. A second quote for the same project replaces the first while that one is open.
 
 Customers see the name, reference, size and picture of a tile. Prices and "en stock" are off until the owner turns them on, and the quantity in stock, costs and suppliers never leave this PC. Only a role with the permission "Gérer le showroom" publishes tiles and signs. When projects are on, every seller can open them.
 
 ### Connect the site
 
-Do it in this order: the site first, then Rackwell.
+Do it in this order: the site first, then HouijiStore.
 
-1. In Rackwell, open **Showroom**, **Réglages du showroom**, and copy the key.
+1. In HouijiStore, open **Showroom**, **Réglages du showroom**, and copy the key.
 2. Put the site online as its [README](https://github.com/saifhouiji/tile-showroom#readme) explains, with that key as `RACKWELL_KEY`.
-3. Paste the address of the site in Rackwell and save. Rackwell checks the address and the key first.
+3. Paste the address of the site in HouijiStore and save. HouijiStore checks the address and the key first.
 4. Print the signs **after choosing the final address**. A sign contains the address, so a new address means new signs.
 
 To try both on one PC, write `RACKWELL_KEY=` and the key in the file `.dev.vars` of `tile-showroom`, run `npm ci` and `npm start` there, and use `http://localhost:8787` as the address. That address opens only on this PC, not on a phone.
 
-To update, put the new showroom online before the new Rackwell. Rackwell keeps trying each minute when the site does not answer, and customers keep the last catalogue. To go back, clear the address in Rackwell: the shop works as before, and nothing else depends on the site. Close the showroom first with **Showroom ouvert aux clients** if customers must not use it meanwhile.
+To update, put the new showroom online before the new HouijiStore. HouijiStore keeps trying each minute when the site does not answer, and customers keep the last catalogue. To go back, clear the address in HouijiStore: the shop works as before, and nothing else depends on the site. Close the showroom first with **Showroom ouvert aux clients** if customers must not use it meanwhile.
 
 ## Photographed documents
 
@@ -150,7 +150,7 @@ In **Achats**, "Photographier un document" opens the camera of a phone, or the f
 
 ### Receive and verify
 
-1. Photograph a French document or use **Importer un PDF**. One PDF represents one invoice, up to 10 pages and 20 MB. The browser renders the pages separately and sends images to the Rackwell server. Keep the original PDF separately. Check page count and order before receipt. If transfer stops, reopen the draft and add missing pages.
+1. Photograph a French document or use **Importer un PDF**. One PDF represents one invoice, up to 10 pages and 20 MB. The browser renders the pages separately and sends images to the HouijiStore server. Keep the original PDF separately. Check page count and order before receipt. If transfer stops, reopen the draft and add missing pages.
 2. Check the supplier, invoice number, HT/TTC mode and each amount against the paper. Use **À vérifier** to jump to the next incomplete line. When changing supplier, check matches and count again. Correct a misread quantity manually. On a paper that gives only a name and an amount, fill in the quantity; the price of one follows. A crossed-out line is read like any other: remove it. A typed change is saved before internal navigation. If saving fails, stay on the page and retry. Reloading discards local changes.
 3. For an invoice, confirm each VAT rate, including zero, and supply the TTC total. The calculation uses integer millimes, adds the stamp once and rounds at the tax-group level. Small rounding gaps are ignored. Enter transport, port or FODEC under **Frais HT**. For any other difference, correct the figure or write why it is accepted: a manager can then confirm, and anyone else sends it to the manager with that reason. A missing number, total, price or VAT rate always has to be filled in. Do not invent a tax rate just to clear a warning.
 4. Choose **Déjà reçue** to attach an invoice to a delivery recorded earlier, even if the image has no readable rows. This preserves the existing receipt and balance. Review any amount difference separately. A supplier number already attached, pending or received cannot start a second receipt. Use the complete printed reference including any series and year.
@@ -164,8 +164,8 @@ Document photos require receiving and purchase price visibility. The document li
 1. In **Achats**, choose **Facture manuscrite** for a photo you prefer to check yourself. This keeps the original photo and starts a supplier invoice immediately, without running the whole-page reader. Use **Page manuscrite** to add another page. Printed pages and PDFs keep their normal workflow.
 2. Select **Isoler une ligne** below a photo. Tap the row and adjust the band. **Lire la zone** runs the bundled reader on just that strip. If the result is poor, choose **Saisir cette ligne à la main**. The crop stays next to the entry for comparison. You can also add a line without using the reader.
 3. For an existing row, tick only the proposed changes you accept. Changing the name or reference clears the product match. Changing a quantity or pack requires a new count. A weak numeric OCR score is a reminder to inspect the photo. The absence of a warning does not guarantee accuracy.
-4. Scan the manufacturer's code or select a matching article. For a new box, specify how many base units it contains. With no manufacturer code, Rackwell assigns a separate internal code to the new box. Creating the product saves a catalogue record immediately. Stock changes only after confirmation and any required approval.
-5. For an unassigned item choose a site. Rackwell suggests an unoccupied shelf slot, preferring a rack that already stores that category and excluding defaults and other slots selected on this invoice. Confirm physical space at the shelf. Suggestions are based on the displayed catalogue and do not reserve a place.
+4. Scan the manufacturer's code or select a matching article. For a new box, specify how many base units it contains. With no manufacturer code, HouijiStore assigns a separate internal code to the new box. Creating the product saves a catalogue record immediately. Stock changes only after confirmation and any required approval.
+5. For an unassigned item choose a site. HouijiStore suggests an unoccupied shelf slot, preferring a rack that already stores that category and excluding defaults and other slots selected on this invoice. Confirm physical space at the shelf. Suggestions are based on the displayed catalogue and do not reserve a place.
 6. Once posted, reopen the invoice on the PC connected to the label printer. **Rangement et étiquettes** groups the paper by article, pack and destination. Use the location link to see the indicated shelf on the 3D plan. Locations refer to this document and may differ from today's stock after a transfer.
 7. Choose Code 128 or QR, set the desired copies, and print a maximum of 200 labels per batch on 50 × 30 mm media. Zero skips a group. The QR carries the same identifier as the barcode. Only the exact unit's code is used. Resolve ambiguous codes and changed pack sizes before printing. Verify a sample with the shop's scanner.
 
@@ -175,17 +175,17 @@ Test with a copy of the shop data. For handwriting, compare the proposed figures
 
 The reader is not tied to one layout: it finds the columns by their titles and by what multiplies, so their order, a discount or VAT column, missing borders, totals above the table, till receipts and lists without prices are handled. What it did not turn into a line stays under **Texte lu**, where each row can be added to the lines with one tap.
 
-The reader inside Rackwell also reads clear handwritten figures and Latin letters, less surely than print. A note written across the page is shown under the photo. It does not read Arabic. For an experimental second reading, install Ollama and a locally installed, image-capable model that supports structured responses on the Rackwell server. Configure Ollama for local-only processing and set `RACKWELL_INVOICE_MODEL` to that model's installed name in the Rackwell process environment. Restart Rackwell. Leave the variable unset to disable the feature. No model is downloaded by Rackwell.
+The reader inside HouijiStore also reads clear handwritten figures and Latin letters, less surely than print. A note written across the page is shown under the photo. It does not read Arabic. For an experimental second reading, install Ollama and a locally installed, image-capable model that supports structured responses on the HouijiStore server. Configure Ollama for local-only processing and set `RACKWELL_INVOICE_MODEL` to that model's installed name in the HouijiStore process environment. Restart HouijiStore. Leave the variable unset to disable the feature. No model is downloaded by HouijiStore.
 
 In **Isoler une ligne**, choose **IA locale · manuscrit** to submit only the cropped strip. Verify the proposed amounts, including decimal separators. The optional model can return Latin or Arabic-Indic digits in numeric strings.
 
-Select **Lecture IA** for one page. Rackwell submits the saved image to the loopback Ollama service on port 11434. Verify the proposed lines, language, decimal placement and tax basis. **Copier au brouillon** replaces the selected page's rows after confirmation and preserves completed header fields. Choose the article, unit and location again and recount. The suggestion carries no stock, supplier, approval or payment instructions. An unavailable model leaves the existing draft intact. Test real handwriting and mixed-language documents on the shop computer before relying on suggestions.
+Select **Lecture IA** for one page. HouijiStore submits the saved image to the loopback Ollama service on port 11434. Verify the proposed lines, language, decimal placement and tax basis. **Copier au brouillon** replaces the selected page's rows after confirmation and preserves completed header fields. Choose the article, unit and location again and recount. The suggestion carries no stock, supplier, approval or payment instructions. An unavailable model leaves the existing draft intact. Test real handwriting and mixed-language documents on the shop computer before relying on suggestions.
 
 ### Recover invoice evidence
 
 Local daily snapshots and the optional second disk each store the referenced images in a sibling folder named after the active database, normally `rackwell-documents`. The browser download contains only the database. Keep both the database and folder when moving a backup. Images may be shared by multiple snapshots and are retained independently of the 30-day database rotation.
 
-With Rackwell stopped, run `npm run restore -- path/to/backup.db`. If the folder has moved, add its path as the second argument. Restore checks each image against its filename. The data always comes back; papers whose photo is missing or damaged are listed at the end, with the folder to copy the photos into if you find them. A photo that is lost before its first copy is listed in **Réglages** and does not stop the backups. Use a fresh destination for a recovery drill, then check sample photos, stock and supplier balances.
+With HouijiStore stopped, run `npm run restore -- path/to/backup.db`. If the folder has moved, add its path as the second argument. Restore checks each image against its filename. The data always comes back; papers whose photo is missing or damaged are listed at the end, with the folder to copy the photos into if you find them. A photo that is lost before its first copy is listed in **Réglages** and does not stop the backups. Use a fresh destination for a recovery drill, then check sample photos, stock and supplier balances.
 
 ## When the main PC does not answer
 

@@ -39,7 +39,7 @@ function Shop({ data }: { data: Row }) {
     <section className="sheet"><header><h2>Sauvegarde</h2><a className="button" href="/api/backup" download>Télécharger la base seule</a></header><div className="body"><p>Les photos des factures sont conservées dans le dossier des documents à côté des sauvegardes. Copiez ce dossier avec la base sur votre disque de secours. Le téléchargement seul ne contient aucune photo.</p>{data.backup?.at && <p>Dernière copie vérifiée : {dateTime(data.backup.at)}.</p>}{data.backup?.problems.map((p: string) => <p key={p} className="bad">{p}</p>)}
       {data.backup?.missing.length > 0 && <details><summary>{data.backup.missing.length} photo(s) de documents introuvables. Toutes les données sont bien sauvegardées.</summary><ul>{data.backup.missing.map((m: Row) => <li key={m.id}><Link to={`/achats/documents/${m.id}`}>{m.number || `Document ${m.id}`}</Link>{m.supplier && `, ${m.supplier}`}, {date(m.at)}</li>)}</ul></details>}
       {data.backup?.second ? "Une copie est faite chaque heure, sur le poste principal et sur le deuxième disque. Un fichier par jour est gardé 30 jours." : "Une copie est faite chaque heure sur le poste principal ; un fichier par jour est gardé 30 jours. Téléchargez-en une chaque semaine sur une clé USB ou un autre ordinateur : si le poste tombe en panne, ses copies sont perdues avec lui."}</div></section>
-    <p className="sub">Rackwell {data.version}</p></>;
+    <p className="sub">HouijiStore {data.version}</p></>;
 }
 
 /** The address to open on the phones, as a code for their camera. */

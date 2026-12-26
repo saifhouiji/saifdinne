@@ -1,5 +1,5 @@
 <#
-  Installe Rackwell sur le poste principal, ou le met à jour. Lancer Installer.cmd.
+  Installe HouijiStore sur le poste principal, ou le met à jour. Lancer Installer.cmd.
   Le programme va dans Program Files, les données restent dans ProgramData\Rackwell.
   Si la nouvelle version ne démarre pas, l'ancienne est remise avec ses données.
 
@@ -13,6 +13,7 @@ param([string]$Copie, [string]$Restaurer, [string]$MotDePasse, [switch]$Desinsta
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
+# The program was first called Rackwell. Its folders, task, files and variables keep that name, so that an update finds the data.
 $app = Join-Path $env:ProgramFiles 'Rackwell'
 $root = Join-Path $env:ProgramData 'Rackwell'
 $data = Join-Path $root 'data'
@@ -20,6 +21,8 @@ $logs = Join-Path $root 'journaux'
 $run = Join-Path $app 'demarrer.cmd'
 $options = Join-Path $root 'reglages.cmd'
 $task = 'Rackwell'
+$shortcut = Join-Path $env:PUBLIC 'Desktop\HouijiStore.url'
+$oldShortcut = Join-Path $env:PUBLIC 'Desktop\Rackwell.url'
 $service = '*S-1-5-19'  # LOCAL SERVICE : un compte sans droits d'administrateur
 
 function Stop-Rackwell {
@@ -32,7 +35,7 @@ function Stop-Rackwell {
     $mine | Stop-Process -Force -ErrorAction SilentlyContinue
     Start-Sleep -Milliseconds 500
   }
-  throw "Rackwell ne s'arrête pas. Redémarrez le poste, puis recommencez."
+  throw "HouijiStore ne s'arrête pas. Redémarrez le poste, puis recommencez."
 }
 
 function Wait-Rackwell([string]$expected) {
@@ -48,15 +51,15 @@ if ($Desinstaller) {
   Stop-Rackwell
   Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
   Remove-NetFirewallRule -Name 'Rackwell' -ErrorAction SilentlyContinue
-  Remove-Item (Join-Path $env:PUBLIC 'Desktop\Rackwell.url') -ErrorAction SilentlyContinue
+  Remove-Item $shortcut, $oldShortcut -ErrorAction SilentlyContinue
   if (Test-Path $app) { Remove-Item $app -Recurse -Force }
-  Write-Host "Rackwell est retiré. Les données restent dans $root."
+  Write-Host "HouijiStore est retiré. Les données restent dans $root."
   return
 }
 
 if ($Restaurer -or $MotDePasse) {
   $current = Get-ChildItem (Join-Path $app 'versions') -Directory | Sort-Object CreationTime -Descending | Select-Object -First 1
-  if (-not $current) { throw "Rackwell n'est pas installé sur ce poste." }
+  if (-not $current) { throw "HouijiStore n'est pas installé sur ce poste." }
 }
 if ($MotDePasse) {
   $env:RACKWELL_DB = Join-Path $data 'rackwell.db'
@@ -70,7 +73,7 @@ if ($Restaurer) {
   & "$($current.FullName)\node.exe" "$($current.FullName)\server\restore.ts" $Restaurer
   $failed = $LASTEXITCODE
   Start-ScheduledTask -TaskName $task
-  if ($failed) { throw "Rien n'a été restauré. Rackwell redémarre avec les données actuelles." }
+  if ($failed) { throw "Rien n'a été restauré. HouijiStore redémarre avec les données actuelles." }
   return
 }
 
@@ -78,7 +81,7 @@ $version = (Get-Content (Join-Path $PSScriptRoot 'package.json') -Raw -Encoding 
 $stamp = Get-Date -Format 'yyyyMMddHHmmss'
 $target = Join-Path $app "versions\$version-$stamp"
 $update = Test-Path $run
-Write-Host "Installation de Rackwell $version..."
+Write-Host "Installation de HouijiStore $version..."
 
 # 1. Copy the new version beside the old one. The shop can still sell during this step.
 New-Item -ItemType Directory -Force $target, $data, $logs | Out-Null
@@ -104,7 +107,7 @@ if (Test-Path (Join-Path $data 'rackwell.db')) {
   Copy-Item (Join-Path $data 'rackwell.db*') $before
 }
 
-# 3. Start the new version. The loop starts Rackwell again if it ever stops.
+# 3. Start the new version. The loop starts HouijiStore again if it ever stops.
 $script = @"
 @echo off
 chcp 65001 >nul
@@ -132,7 +135,7 @@ if (-not (Wait-Rackwell $version)) {
   # 4. It did not answer: go back.
   if (Test-Path "$logs\rackwell.log") { Get-Content "$logs\rackwell.log" -Tail 20 -Encoding UTF8 | Write-Host }
   Stop-Rackwell
-  if (-not $update) { throw "Rackwell n'a pas démarré. Le journal est dans $logs." }
+  if (-not $update) { throw "HouijiStore n'a pas démarré. Le journal est dans $logs." }
   if (Test-Path $before) {
     Remove-Item (Join-Path $data 'rackwell.db*') -Force
     Copy-Item (Join-Path $before 'rackwell.db*') $data
@@ -144,8 +147,9 @@ if (-not (Wait-Rackwell $version)) {
 
 # 5. Open the shop network, add the shortcut, and tidy up.
 Remove-NetFirewallRule -Name 'Rackwell' -ErrorAction SilentlyContinue
-New-NetFirewallRule -Name 'Rackwell' -DisplayName 'Rackwell' -Direction Inbound -Protocol TCP -LocalPort $Port, ($Port + 443) -Action Allow -Profile Private, Domain -RemoteAddress LocalSubnet | Out-Null
-[IO.File]::WriteAllText((Join-Path $env:PUBLIC 'Desktop\Rackwell.url'), "[InternetShortcut]`r`nURL=http://localhost:$Port`r`n")
+New-NetFirewallRule -Name 'Rackwell' -DisplayName 'HouijiStore' -Direction Inbound -Protocol TCP -LocalPort $Port, ($Port + 443) -Action Allow -Profile Private, Domain -RemoteAddress LocalSubnet | Out-Null
+[IO.File]::WriteAllText($shortcut, "[InternetShortcut]`r`nURL=http://localhost:$Port`r`n")
+Remove-Item $oldShortcut -ErrorAction SilentlyContinue
 Get-ChildItem (Join-Path $app 'versions') -Directory | Sort-Object CreationTime -Descending | Select-Object -Skip 2 | Remove-Item -Recurse -Force
 Get-ChildItem $data -Directory -Filter 'avant-*' | Sort-Object Name -Descending | Select-Object -Skip 3 | Remove-Item -Recurse -Force
-Write-Host "Rackwell $version est prêt : http://localhost:$Port"
+Write-Host "HouijiStore $version est prêt : http://localhost:$Port"

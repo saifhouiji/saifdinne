@@ -32,9 +32,9 @@ async function request(method: string, path: string, body?: unknown, stop?: Abor
   } catch (e) {
     if (stop?.aborted) throw e;
     setOnline(false);
-    throw new ApiError('offline', 'Le serveur Rackwell ne répond pas. Vérifiez que le poste principal est allumé.');
+    throw new ApiError('offline', 'Le serveur HouijiStore ne répond pas. Vérifiez que le poste principal est allumé.');
   }
-  if ([502, 503, 504].includes(res.status)) { setOnline(false); throw new ApiError('offline', 'Le serveur Rackwell ne répond pas.'); }
+  if ([502, 503, 504].includes(res.status)) { setOnline(false); throw new ApiError('offline', 'Le serveur HouijiStore ne répond pas.'); }
   setOnline(true);
   const data = await res.json().catch(() => null);
   if (!res.ok) {

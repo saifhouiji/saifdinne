@@ -34,7 +34,7 @@ export async function start(t: TestContext, dir: string, port: number, securePor
   let out = '';
   child.stdout.on('data', d => { out += d; });
   child.stderr.on('data', d => { out += d; });
-  for (let i = 0; !out.includes('Rackwell est prêt'); i++) {
+  for (let i = 0; !out.includes('HouijiStore est prêt'); i++) {
     if (i > 200 || child.exitCode !== null) throw new Error(`Not started: ${out}`);
     await new Promise(r => setTimeout(r, 50));
   }

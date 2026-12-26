@@ -276,7 +276,7 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
     if (!opts.backups) throw new AppError(404, 'not_found', 'Sauvegarde indisponible.');
     const file = await opts.backups.run();
     audit(ctx, 'download', 'backup', null);
-    return reply.header('Content-Type', 'application/octet-stream').header('Content-Disposition', `attachment; filename="rackwell-${today()}.db"`).send(createReadStream(file));
+    return reply.header('Content-Type', 'application/octet-stream').header('Content-Disposition', `attachment; filename="houijistore-${today()}.db"`).send(createReadStream(file));
   });
 
   const dist = opts.dist ?? resolve(import.meta.dirname, '../dist');

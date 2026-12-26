@@ -33,7 +33,7 @@ async function close(code: number) {
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => close(0));
 
 try { await app.listen({ port, host }); } catch (e) {
-  if ((e as { code?: string }).code === 'EADDRINUSE') console.error(`Le port ${port} est déjà utilisé. Rackwell est peut-être déjà ouvert sur ce poste.`);
+  if ((e as { code?: string }).code === 'EADDRINUSE') console.error(`Le port ${port} est déjà utilisé. HouijiStore est peut-être déjà ouvert sur ce poste.`);
   else console.error(now(), e);
   process.exit(1);
 }
@@ -45,7 +45,7 @@ if (securePort) try {
   opts.securePort = securePort;
 } catch (e) { console.error(now(), "L'adresse https n'est pas disponible : les téléphones ne pourront pas scanner.", e); }
 
-console.log(`Rackwell est prêt : http://localhost:${port}`);
+console.log(`HouijiStore est prêt : http://localhost:${port}`);
 if (host === '0.0.0.0') for (const address of addresses())
   console.log(`  depuis un autre appareil du réseau : ${opts.securePort ? `https://${address}:${opts.securePort}` : `http://${address}:${port}`}`);
 

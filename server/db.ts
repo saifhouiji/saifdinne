@@ -23,7 +23,7 @@ export class Db {
 
   private migrate(beforeUpdate?: (raw: Database.Database, version: number) => void) {
     const done = this.raw.pragma('user_version', { simple: true }) as number;
-    if (done > migrations.length) throw new Error('Cette base vient d\'une version plus récente de Rackwell.');
+    if (done > migrations.length) throw new Error('Cette base vient d\'une version plus récente de HouijiStore.');
     if (done > 0 && done < migrations.length) beforeUpdate?.(this.raw, done);
     migrations.slice(done).forEach((sql, i) => {
       this.raw.transaction(() => {

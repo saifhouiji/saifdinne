@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-$out = "package\Rackwell-$version"
+$out = "package\HouijiStore-$version"
 if (Test-Path package) { Remove-Item package -Recurse -Force }
 New-Item -ItemType Directory $out | Out-Null
 Copy-Item server, shared, dist, package.json, package-lock.json, .npmrc, windows\installer.ps1, windows\Installer.cmd, windows\Demo.cmd $out -Recurse
@@ -20,5 +20,5 @@ Pop-Location
 # Windows PowerShell 5.1 reads accents correctly only when the file starts with a byte order mark.
 $script = [IO.File]::ReadAllText("$PWD\$out\installer.ps1")
 [IO.File]::WriteAllText("$PWD\$out\installer.ps1", $script, [Text.UTF8Encoding]::new($true))
-Compress-Archive $out "package\Rackwell-$version-windows.zip"
+Compress-Archive $out "package\HouijiStore-$version-windows.zip"
 Get-Item "package\*.zip" | ForEach-Object { Write-Host "$($_.Name) : $([math]::Round($_.Length / 1MB)) Mo" }
