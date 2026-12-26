@@ -4,7 +4,7 @@ import { saveProduct } from '../server/catalog.ts';
 import * as money from '../server/money.ts';
 import { report } from '../server/reports.ts';
 import { clock, today } from '../server/db.ts';
-import { createReturn, createSale, listSales, saleDetail } from '../server/sales.ts';
+import { createReturn, createSale, listSales, saleDetail, saveDraft } from '../server/sales.ts';
 import { DT, uid, world } from './helpers.ts';
 
 const code = (c: string) => (e: any) => e.code === c;
@@ -30,6 +30,18 @@ test('a price changed on another device stops the sale until the seller has seen
   createSale(w.employee, { ...seen(10 * DT), id: old.id });
   createSale(w.employee, seen(25 * DT, { offline: true })); // already happened, so it is kept
   assert.deepEqual(w.db.all('SELECT total FROM sales ORDER BY rowid').map(s => s.total), [10 * DT, 25 * DT]);
+});
+
+test('a quote made at the counter keeps the price on the screen, or is refused', () => {
+  const w = world(), id = w.product({ price: 25 * DT, proPrice: 20 * DT }), n = () => w.db.get('SELECT COUNT(*) AS n FROM drafts')!.n;
+  const quote = (price: number, typed: number | null = null, customerId: number | null = null) => saveDraft(w.employee, { id: uid(), kind: 'quote', customerId, total: price, cart: [{ productId: id, unitId: null, label: 'x', qty: DT, price: typed, was: { price, unit: 'pièce', factor: 1000 } }] });
+  assert.throws(() => quote(24 * DT), code('price_changed'));
+  assert.throws(() => quote(25 * DT, null, w.customer(0, 'pro')), code('price_changed'));
+  assert.equal(n(), 0);
+  quote(25 * DT);
+  quote(20 * DT, null, w.customer(0, 'pro'));
+  quote(24 * DT, 24 * DT);
+  assert.equal(n(), 3);
 });
 
 test('two employees sell the last item: both sales stand and the gap shows', () => {

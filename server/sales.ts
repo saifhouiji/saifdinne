@@ -207,9 +207,25 @@ export function createReturn(ctx: Ctx, input: { id: string; saleId: string; refu
   });
 }
 
-export function saveDraft(ctx: Ctx, input: { id: string; kind: 'quote' | 'hold'; customerId: number | null; total: number; cart: unknown; replaces?: number | null }) {
+/** What the seller saw for one line: the price of one unit, and how much of the base unit it holds. Kept with a quote, which says what was agreed. */
+export interface Seen { price: number; unit: string; factor: number; /** Normal price, when the seller typed another one. */ list?: number }
+export interface DraftLine { key?: string; productId?: number | null; unitId?: number | null; label?: string; qty?: number | null; /** Set only when someone typed a price. */ price?: number | null; was?: Seen }
+
+/** Stops a quote whose price or box is no longer the one on the seller's screen. Nothing is written: the seller looks again, then decides. */
+export function checkSeen(ctx: Ctx, pro: boolean, l: DraftLine & { was: Seen }) {
+  const u = unitOf(ctx, l.productId!, l.unitId ?? null), price = l.price ?? (pro && u.proPrice != null ? u.proPrice : u.price);
+  if (price !== l.was.price) fail(`Le prix de « ${u.product.name} » a changé : ${formatMoney(price)}. Aucun devis n'est enregistré : vérifiez, puis recommencez.`, 'price_changed', 409);
+  if (u.factor !== l.was.factor) fail(`Le contenu de l'unité « ${u.name} » de « ${u.product.name} » a changé. Aucun devis n'est enregistré : vérifiez, puis recommencez.`, 'price_changed', 409);
+  return u;
+}
+
+export function saveDraft(ctx: Ctx, input: { id: string; kind: 'quote' | 'hold'; customerId: number | null; total: number; cart: DraftLine[]; replaces?: number | null }) {
   need(ctx, 'sales.sell');
   return once(ctx, input.id, 'draft', () => {
+    if (input.kind === 'quote') {
+      const pro = !!input.customerId && ctx.db.get('SELECT kind FROM customers WHERE id = ?', input.customerId)?.kind === 'pro';
+      for (const l of input.cart) if (l.productId && l.was) checkSeen(ctx, pro, { ...l, was: l.was });
+    }
     if (input.replaces && !ctx.db.run('UPDATE drafts SET closed = 1 WHERE id = ? AND closed = 0', input.replaces).changes) fail('Ce panier a déjà été encaissé ou repris par quelqu\'un d\'autre.', 'draft_done', 409);
     const number = nextNumber(ctx.db, input.kind === 'quote' ? 'D' : 'ATT');
     const id = ctx.db.insert('INSERT INTO drafts (number, kind, at, customer_id, total, cart, user_id) VALUES (?,?,?,?,?,?,?)', number, input.kind, now(), input.customerId, input.total, JSON.stringify(input.cart), ctx.user.id);

@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Permission } from '../../shared/permissions.ts';
 import { formatMoney, formatQty, formatQtyUnit, normalize, parseMilli } from '../../shared/units.ts';
@@ -136,15 +136,17 @@ export function LocationPicker({ locations, value, onChange, label = 'Emplacemen
 /** Bars for daily totals. One series, so the title names it and there is no legend. */
 export function DayBars({ days }: { days: { day: string; total: number; n: number }[] }) {
   const [hover, setHover] = useState<number | null>(null);
+  // On a phone the bars keep a width that a finger can touch, and the latest day shows first.
+  const end = useCallback((el: HTMLDivElement | null) => { if (el) el.scrollLeft = el.scrollWidth; }, []);
   const highest = Math.max(1, ...days.map(d => d.total));
   const shown = hover != null ? days[hover] : days.at(-1);
   if (!shown) return null;
   const label = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
   return <figure className="bars">
     <figcaption>{label(shown.day)} : <b>{formatMoney(shown.total)}</b>, {shown.n} vente{shown.n > 1 ? 's' : ''}</figcaption>
-    <div className="plot">{days.map((d, i) => <button type="button" key={d.day} aria-label={`${label(d.day)} : ${formatMoney(d.total)}`} onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} onMouseLeave={() => setHover(null)} onBlur={() => setHover(null)}>
+    <div className="days" ref={end}><div className="plot">{days.map((d, i) => <button type="button" key={d.day} aria-label={`${label(d.day)} : ${formatMoney(d.total)}`} onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} onMouseLeave={() => setHover(null)} onBlur={() => setHover(null)}>
       <i style={{ height: `${(d.total / highest) * 100}%` }} /></button>)}</div>
-    <div className="axis"><span>{label(days[0]!.day)}</span><span>{days.length > 1 && label(days.at(-1)!.day)}</span></div>
+    <div className="axis"><span>{label(days[0]!.day)}</span><span>{days.length > 1 && label(days.at(-1)!.day)}</span></div></div>
   </figure>;
 }
 export const METHODS: Record<string, string> = { cash: 'Espèces', card: 'Carte', transfer: 'Virement', cheque: 'Chèque', bill: 'Traite' };
