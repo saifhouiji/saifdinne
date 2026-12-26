@@ -98,7 +98,7 @@ money.addExpense(admin, { id: uid(), category: 'Électricité et eau', amount: 1
 for (const label of ['Robinet mitigeur cuisine', 'Robinet mitigeur cuisine', 'Scie cloche 68 mm']) missedSale(clerk, { label, productId: null, qty: null });
 stock.adjust(clerk, { id: uid(), productId: items[28]!.id, locationId: place('C01-04-N1'), qty: -1000, reason: 'damaged', note: 'Pot percé' });
 purchases.saveOrder(clerk, { id: uid(), supplierId: suppliers[1]!, note: '', lines: [{ productId: items[8]!.id, unitId: null, qty: 20_000, unitCost: 10_200 }, { productId: items[15]!.id, unitId: db.get<{ id: number }>('SELECT id FROM product_units WHERE product_id = ?', items[15]!.id)!.id, qty: 3_000, unitCost: 300_000 }] });
-saveDraft(clerk, { id: uid(), kind: 'quote', customerId: pros[0]!, total: 490_000, cart: [{ key: 'q1', productId: items[15]!.id, unitId: null, label: list[15]![0], qty: 100_000, price: null }] });
+saveDraft(clerk, { id: uid(), kind: 'quote', customerId: pros[0]!, total: 490_000, cart: [{ key: 'q1', productId: items[15]!.id, unitId: null, label: list[15]![0], qty: 100_000, price: null, was: { price: 4_900, unit: 'm', factor: 1000 } }] });
 db.raw.close();
 
 console.log('Démonstration avec des données inventées. Comptes : patron ou vendeur, mot de passe demo1234');

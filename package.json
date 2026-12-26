@@ -1,6 +1,6 @@
 {
   "name": "houijistore",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "type": "module",
   "description": "Gestion de quincaillerie : stock, achats, ventes, crédit client",

@@ -3,8 +3,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { projectCode } from '../../../shared/showroom.ts';
 import { lineTotal, normalize } from '../../../shared/units.ts';
-import { dropSale, isOffline, keepSale, post, SENDING, touch, uid, useApi, useCustomers, useProducts, type Customer, type Product, type Row, type SaleInput } from '../api.ts';
+import type { Seen } from '../../../server/sales.ts';
+import { dropSale, freshProducts, isOffline, keepSale, post, SENDING, touch, uid, useApi, useCustomers, useProducts, type Customer, type Product, type Row, type SaleInput } from '../api.ts';
 import { listPrice } from '../price.ts';
+import { gapOf, PriceChange, type Gap } from '../price-change.tsx';
 import { Invoice, Ticket } from '../print.tsx';
 import { ScanButton, type Scanned } from '../scan.tsx';
 import { codeOwners, readCode, searchProducts, sharedCode } from '../search.ts';
@@ -12,9 +14,13 @@ import { dateTime, dt, Empty, Field, FormModal, Loading, Loc, METHODS, Modal, Nu
 import { CustomerForm } from './customers.tsx';
 import { useShopPrint } from './printing.tsx';
 
-export interface CartLine { key: string; productId: number | null; unitId: number | null; label: string; qty: number | null; /** Set only when someone typed a price. */ price: number | null; /** Shelf the goods were taken from, when the seller says so. */ locationId?: number | null }
+export interface CartLine { key: string; productId: number | null; unitId: number | null; label: string; qty: number | null; /** Set only when someone typed a price. */ price: number | null; /** Shelf the goods were taken from, when the seller says so. */ locationId?: number | null; /** In a saved basket or quote: the price and the unit at that time. */ was?: Seen }
+/** A saved basket, a quote, or a showroom project on its way to the counter. */
+export interface SavedCart { id: number | null; kind: 'hold' | 'quote' | 'project'; number?: string; total: number; customer_id: number | null; cart: CartLine[]; /** Where the seller came from. */ back?: string }
+/** What was announced to the customer, shown beside the basket until it is sold. */
+interface Origin { name: string; total: number }
 
-interface Basket { lines: CartLine[]; customerId: number | null; draftId: number | null }
+interface Basket { lines: CartLine[]; customerId: number | null; draftId: number | null; origin?: Origin | null }
 const EMPTY: Basket = { lines: [], customerId: null, draftId: null };
 /** The basket survives a reload, with its customer and the basket on hold it came from. */
 function savedBasket(): Basket {
@@ -36,6 +42,8 @@ export function Pos({ banner }: { banner: boolean }) {
   const [cart, setCart] = useState(first.lines);
   const [customerId, setCustomerId] = useState(first.customerId);
   const [draftId, setDraftId] = useState(first.draftId);
+  const [origin, setOrigin] = useState(first.origin ?? null);
+  const [changed, setChanged] = useState<Changed | null>(null);
   const customer = customers?.find(c => c.id === customerId) ?? null;
   const setCustomer = (c: Customer | null) => setCustomerId(c?.id ?? null);
   /** One id for one basket, so paying again after a lost answer is the same sale. */
@@ -49,12 +57,23 @@ export function Pos({ banner }: { banner: boolean }) {
   const { run, busy } = useAction();
   const sendPrint = useShopPrint();
   useEffect(() => {
-    sessionStorage.setItem('cart', JSON.stringify({ lines: cart, customerId, draftId }));
-    if (!cart.length) { sessionStorage.removeItem('sending'); setDraftId(null); }
-  }, [cart, customerId, draftId]);
+    sessionStorage.setItem('cart', JSON.stringify({ lines: cart, customerId, draftId, origin }));
+    if (!cart.length) { sessionStorage.removeItem('sending'); setDraftId(null); setOrigin(null); }
+  }, [cart, customerId, draftId, origin]);
 
-  const load = (d: Row) => { setCart(d.cart); setCustomerId(d.customer_id); setDraftId(d.id); saleId.current = uid(); setModal(null); };
-  useEffect(() => { if (state?.draft && customers) { load(state.draft); navigate('/vente', { replace: true, state: null }); } }, [state, customers]);
+  const load = (d: SavedCart, lines: CartLine[]) => { setCart(lines.map(l => ({ ...l, was: undefined }))); setCustomerId(d.customer_id); setDraftId(d.id); setOrigin(d.kind === 'hold' ? null : { name: nameOf(d), total: d.total }); saleId.current = uid(); setModal(null); setChanged(null); };
+  /** Opens a saved basket. When a price moved since, the basket stays as it is until the seller has chosen. */
+  const propose = async (d: SavedCart) => {
+    const c = compare(d, await freshProducts(), customers?.find(x => x.id === d.customer_id)?.kind === 'pro');
+    if (c.gaps.length || c.gone.length || c.today !== d.total) setChanged(c); else load(d, c.lines);
+  };
+  useEffect(() => {
+    if (!state?.draft || !customers) return;
+    const d = state.draft as SavedCart;
+    navigate('/vente', { replace: true, state: null });
+    if (cart.length && !confirm('Un panier est déjà en cours. Le remplacer ?')) return;
+    void propose(d);
+  }, [state, customers]);
 
   const byId = useMemo(() => new Map(products?.map(p => [p.id, p])), [products]);
   const results = useMemo(() => (products ? searchProducts(products, q) : []), [products, q]);
@@ -84,7 +103,7 @@ export function Pos({ banner }: { banner: boolean }) {
     });
   };
   const change = (key: string, patch: Partial<CartLine>) => setCart(c => c.map(l => (l.key === key ? { ...l, ...patch } : l)));
-  const reset = () => { saleId.current = uid(); setCart([]); setCustomer(null); setDraftId(null); setQ(''); setView('find'); };
+  const reset = () => { saleId.current = uid(); setCart([]); setCustomer(null); setDraftId(null); setOrigin(null); setQ(''); setView('find'); };
   /** The code on a customer's phone, from the showroom, opens their project. */
   const openProject = (text: string) => { const code = projects ? projectCode(text) : null; if (code) navigate(`/showroom/projets/${code}`); return code; };
   const enter = () => {
@@ -152,7 +171,7 @@ export function Pos({ banner }: { banner: boolean }) {
     reset();
   };
   const hold = (kind: 'hold' | 'quote') => run(async () => {
-    const { number } = await post<{ number: string }>('/drafts', { id: uid(), kind, customerId: customer?.id ?? null, total, cart, replaces: draftId });
+    const { number } = await post<{ number: string }>('/drafts', { id: uid(), kind, customerId: customer?.id ?? null, total, cart: cart.map(l => { const u = byId.get(l.productId ?? 0)?.units.find(x => x.id === l.unitId); return l.productId ? { ...l, was: { price: priceOf(l), unit: u?.name ?? byId.get(l.productId)?.baseUnit ?? '', factor: u?.factor ?? 1000, list: listOf(l) } } : l; }), replaces: draftId });
     if (kind === 'quote') print(<Invoice title="Devis" shop={settings} sale={{ number, at: new Date().toISOString(), customer: customer?.name, customer_address: customer?.address, customer_tax_id: customer?.taxId, lines: paperLines(), vat: [], total, stamp: 0, credit: 0 }} />, 'a4');
     toast(kind === 'quote' ? `Devis ${number} enregistré` : 'Panier mis en attente');
     reset();
@@ -183,6 +202,7 @@ export function Pos({ banner }: { banner: boolean }) {
           ? <div className="client-line"><div><b>{customer.name}</b>{pro && <> <span className="badge">Pro</span></>}<div className="sub">{customer.balance > 0 ? `Doit ${dt(customer.balance)}` : 'Rien à payer'}{customer.creditLimit > 0 && `, plafond ${dt(customer.creditLimit)}`}</div></div><button className="link" onClick={() => setCustomer(null)}>Retirer</button></div>
           : <div className="client-line"><Picker label="Client" placeholder="Client de passage. Chercher un client" items={s => (customers ?? []).filter(c => c.active && normalize(`${c.name} ${c.phone}`).includes(normalize(s))).slice(0, 20)} onPick={setCustomer} render={c => <><b>{c.name}</b><span className="sub">{c.phone || (c.kind === 'pro' ? 'Professionnel' : 'Particulier')}</span></>} />
             {can('customers.write') && <button onClick={() => setModal('client')} aria-label="Nouveau client"><Plus size={17} /></button>}</div>}</div>
+        {origin && cart.length > 0 && <div className={total === origin.total ? 'origin sub' : 'origin sub warn'}>{origin.name} : {dt(origin.total)}{total !== origin.total && `, écart ${gapOf(total - origin.total)}`}</div>}
         {cart.length ? <ul className="cart-lines">{cart.map(l => {
           const p = l.productId ? byId.get(l.productId) : null;
           const list = p ? listPrice(p, l.unitId, pro) : 0;
@@ -210,11 +230,13 @@ export function Pos({ banner }: { banner: boolean }) {
       <div className="pos-switch"><button aria-pressed={view === 'find'} onClick={() => setView('find')}>Articles</button><button aria-pressed={view === 'cart'} onClick={() => setView('cart')}>Panier {cart.length > 0 && <span className="count">{cart.length}</span>} {dt(total)}</button></div>
     </div>
 
+    {changed && <PriceChange title="Le prix a changé" from={nameOf(changed.d)} before={changed.d.total} after={changed.today} gaps={changed.gaps} gone={changed.gone} note={changed.note} onClose={() => { const { back } = changed.d; setChanged(null); if (back) navigate(back); }}>
+      <button className="primary" disabled={!changed.lines.length} onClick={() => load(changed.d, changed.lines)}>Continuer à {dt(changed.today)}</button></PriceChange>}
     {modal === 'pay' && <Pay total={total} stamp={settings.stampDuty} customer={customer} onClose={() => setModal(null)} onPay={(b, grand, change) => finish({ id: saleId.current, customerId: customer?.id ?? null, offline: false, draftId, lines: saleLines(), ...b }, grand, change)} />}
     {modal === 'misc' && <Misc onClose={() => setModal(null)} onAdd={(label, qty, price) => { setCart(c => [...c, { key: uid(), productId: null, unitId: null, label, qty, price }]); setModal(null); }} />}
     {modal === 'missed' && <Missed initial={q} onClose={() => setModal(null)} />}
     {modal === 'client' && <CustomerForm onClose={() => setModal(null)} />}
-    {modal === 'holds' && <Modal title="Paniers en attente" onClose={() => setModal(null)}>{holds.length ? <table><tbody>{holds.map(d => <tr key={d.id}><td>{d.customer ?? 'Client de passage'}<span className="sub">{dateTime(d.at)}, {d.user}</span></td><td className="r">{dt(d.total)}</td><td className="r"><button disabled={cart.length > 0} title={cart.length ? "Terminez d'abord le panier en cours" : undefined} onClick={() => load(d)}>Reprendre</button></td></tr>)}</tbody></table> : <Empty title="Aucun panier en attente" />}</Modal>}
+    {modal === 'holds' && <Modal title="Paniers en attente" onClose={() => setModal(null)}>{holds.length ? <table><tbody>{holds.map(d => <tr key={d.id}><td>{d.customer ?? 'Client de passage'}<span className="sub">{dateTime(d.at)}, {d.user}</span></td><td className="r">{dt(d.total)}</td><td className="r"><button disabled={cart.length > 0} title={cart.length ? "Terminez d'abord le panier en cours" : undefined} onClick={() => { setModal(null); void propose(d as SavedCart); }}>Reprendre</button></td></tr>)}</tbody></table> : <Empty title="Aucun panier en attente" />}</Modal>}
     {done && <Modal title={done.offline ? 'Vente gardée sur cet appareil' : 'Vente enregistrée'} onClose={() => setDone(null)}>
       {done.change > 0 ? <div className="due"><span>Monnaie à rendre</span><b>{dt(done.change)}</b></div> : <div className="due"><span>Total</span><b>{dt(done.sale.total)}</b></div>}
       <p className="sub" style={{ marginTop: 10 }}>{done.offline ? 'Elle sera envoyée dès que le serveur répondra. Gardez cette page ouverte.' : done.sale.number}{done.sale.credit > 0 && ` · ${dt(done.sale.credit)} ajoutés au compte du client`}</p>
@@ -224,6 +246,26 @@ export function Pos({ banner }: { banner: boolean }) {
       </> : done.invoice && !done.offline ? <button onClick={() => navigate(`/ventes/${done.sale.id}`)}>Voir la facture</button> : <button onClick={() => print(<Ticket sale={done.sale} shop={settings} />, 'ticket')}>Imprimer le ticket</button>}<button className="primary" autoFocus onClick={() => { setDone(null); if (!touch) setTimeout(() => search.current?.focus(), 0); }}>Client suivant</button></footer>
     </Modal>}
   </>;
+}
+
+const nameOf = (d: SavedCart) => d.kind === 'quote' ? `Devis ${d.number}` : d.kind === 'project' ? `Projet ${d.number}` : 'Panier en attente';
+interface Changed { d: SavedCart; gaps: Gap[]; /** Articles or units that are not sold any more. */ gone: string[]; /** The basket at the prices of today, the only ones that a sale uses. */ lines: CartLine[]; today: number; note: string }
+/** A saved basket beside the articles of today. A discount stays only while the price it was made on is the same. */
+function compare(d: SavedCart, products: Product[], pro: boolean): Changed {
+  const byId = new Map(products.map(p => [p.id, p])), gaps: Gap[] = [], gone: string[] = [], lines: CartLine[] = [], notes = new Set<string>();
+  let today = 0;
+  for (const l of d.cart) {
+    const p = l.productId ? byId.get(l.productId) : null, u = p?.units.find(x => x.id === l.unitId);
+    if (l.productId && (!p?.active || (l.unitId && !u))) { gone.push(l.label); continue; }
+    const list = p ? listPrice(p, l.unitId, pro) : 0, unit = u?.name ?? p?.baseUnit ?? '', factor = u?.factor ?? 1000, box = !!p && !!l.was && l.was.factor !== factor;
+    const price = !p || (l.was?.list === list && !box) ? l.price : null, now = price ?? list, was = l.was?.price ?? l.price;
+    if (p && was == null) notes.add("Il date d'une version plus ancienne, qui ne gardait pas le prix de chaque article.");
+    if (l.price != null && price == null && now !== was) notes.add('Une remise avait été accordée sur un ancien prix : elle est retirée.');
+    if (box || (was != null && was !== now)) gaps.push({ label: l.label, qty: l.qty ?? 0, unit, was: was ?? now, now, box: box ? [qu(l.was!.factor, p!.baseUnit), qu(factor, p!.baseUnit)] : null });
+    today += lineTotal(l.qty ?? 0, now);
+    lines.push({ ...l, price });
+  }
+  return { d, gaps, gone, lines, today, note: [...notes].join(' ') };
 }
 
 type PayPart = SaleInput['payments'][number];

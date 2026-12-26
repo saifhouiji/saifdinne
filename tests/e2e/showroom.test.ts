@@ -127,7 +127,7 @@ test('from a new tile in HouijiStore to the quote of a customer who tried it', {
   await customer.waitForTimeout(800);
   await shot(customer, 'client-piece');
   assert.doesNotMatch(await customer.innerText('body'), /32|en stock/, 'no price and no stock unless the owner shows them');
-  await customer.click('text=Terminer');
+  await customer.click('.bar .primary');
   await customer.waitForSelector('text=Votre choix');
   assert.equal(await customer.locator('text=Montrer au vendeur').count(), 0, 'projects are off until the owner turns them on');
   await owner.goto(`http://localhost:${port}/showroom`);
@@ -141,7 +141,7 @@ test('from a new tile in HouijiStore to the quote of a customer who tried it', {
   for (let i = 0; !(await server.get('/showroom')).manage.upToDate; i++) { assert.ok(i < 50); await new Promise(r => setTimeout(r, 200)); }
   await customer.reload();
   await settled();
-  await customer.click('text=Terminer');
+  await customer.click('.bar .primary');
   await customer.locator('.lines input').first().fill('10');
   await customer.click('text=Montrer au vendeur');
   const code = await customer.innerText('.project b');
@@ -162,7 +162,21 @@ test('from a new tile in HouijiStore to the quote of a customer who tried it', {
 
   // 12. The quote.
   await owner.evaluate(() => { window.print = () => window.dispatchEvent(new Event('afterprint')); });
+  // The price changes on another device while the seller looks at 384 DT: nothing is saved until the new amount is accepted.
+  const [tile] = await server.get('/products');
+  const price = (p: number) => server.post('/products', { ...tile, price: p, showroom: undefined });
+  await price(40_000);
   await owner.getByRole('button', { name: 'Créer le devis' }).click();
+  const change = owner.getByRole('dialog');
+  await change.getByText('+96,000').waitFor();
+  await shot(owner, 'prix-change');
+  assert.deepEqual(await server.get('/drafts'), []);
+  await change.getByRole('button', { name: 'Annuler' }).click();
+  assert.deepEqual(await server.get('/drafts'), []);
+  await price(32_000);
+  await owner.getByRole('button', { name: 'Créer le devis' }).click();
+  await change.getByText('-96,000').waitFor();
+  await change.getByRole('button', { name: 'Confirmer 384,000 DT' }).click();
   await owner.getByText(/^Devis .* enregistré\. Il se transforme/).waitFor();
   const quotes = (await server.get('/drafts')) as { kind: string; total: number }[];
   assert.deepEqual(quotes.map(q => [q.kind, q.total]), [['quote', 384_000]]);
@@ -178,7 +192,7 @@ test('from a new tile in HouijiStore to the quote of a customer who tried it', {
   for (let i = 0; !(await server.get('/showroom')).manage.upToDate; i++) { assert.ok(i < 50); await new Promise(r => setTimeout(r, 200)); }
   await customer.reload();
   await settled();
-  await customer.click('text=Terminer');
+  await customer.click('.bar .primary');
   assert.equal(await customer.locator('.lines input').first().inputValue(), '10', 'the measure is still there');
   assert.match(await customer.innerText('.total'), /8 × boîte de 25, soit 200 pièces[\s\S]*384,000 DT/);
   await shot(customer, 'client-total');
@@ -187,7 +201,7 @@ test('from a new tile in HouijiStore to the quote of a customer who tried it', {
   await customer.click('[aria-label="Fermer"]');
   await customer.click('.zones >> text="Murs"');
   await customer.click('.tile:has-text("Marsa")');
-  await customer.click('text=Terminer');
+  await customer.click('.bar .primary');
   await customer.click('text=Montrer au vendeur');
   assert.equal(await customer.innerText('.project b'), code);
   await owner.goto(`http://localhost:${port}/showroom/projets/${code}`);
@@ -201,8 +215,13 @@ test('from a new tile in HouijiStore to the quote of a customer who tried it', {
   await owner.getByLabel(/^Murs \(m²\)/).fill('0');
   await owner.getByText('Non compté').waitFor({ state: 'detached' });
   await owner.getByText('Voir ce qui a été chiffré').click();
-  await owner.getByText("Voici le projet tel qu'il était pour le devis").waitFor();
-  assert.equal(await owner.getByLabel(/^Murs \(m²\)/).count(), 0, 'the quote shows the design it was made for');
+  await owner.getByText("tel qu'il était pour le devis").waitFor();
+  assert.equal(await owner.getByText('Murs', { exact: true }).count(), 0, 'the quote shows the design it was made for');
+  await owner.getByText('10 m²', { exact: true }).waitFor();
+  await price(50_000);
+  await owner.reload();
+  await owner.locator('tr', { hasText: '48,000 DT' }).getByText('384,000 DT').waitFor();
+  await shot(owner, 'devis-ancien', true);
   assert.equal(await make.count(), 0);
 
   // The label of the tile carries its article, so a new reference does not break it.

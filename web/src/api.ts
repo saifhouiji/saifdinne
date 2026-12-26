@@ -124,6 +124,12 @@ export function syncProducts() {
   if (loading) { again = true; return; }
   loading = loadProducts().finally(() => { loading = null; if (again) { again = false; syncProducts(); } });
 }
+/** The articles as the server has them now, for a comparison that must not use an old price. Without the server, the last copy. */
+export async function freshProducts(): Promise<Product[]> {
+  syncProducts();
+  while (loading) await loading;
+  return catalog?.products ?? [];
+}
 export function useProducts() {
   const v = useVersion();
   useEffect(syncProducts, [v]);

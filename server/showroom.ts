@@ -9,7 +9,7 @@ import { countedIn, pricePerM2, projectCode, saleOf, type ShowroomArticle } from
 import { formatMoney, lineTotal } from '../shared/units.ts';
 import { AppError, audit, can, fail, need, now, settings, type Ctx, type Db, type Row } from './db.ts';
 import { unitOf } from './purchases.ts';
-import { saveDraft } from './sales.ts';
+import { checkSeen, saveDraft, type DraftLine, type Seen } from './sales.ts';
 
 export interface ShowroomConf {
   open: boolean;
@@ -51,6 +51,9 @@ const Project = z.object({
 });
 type Project = z.infer<typeof Project>;
 /** What a quote depends on. The picture and the date change each time the customer shows the code again. */
+/** What the seller did with the project before saving its quote. Kept beside the design, in the same column. Quotes made before version 0.2.2 do not have it. */
+interface ByTheSeller { /** Thousandths of a m², by room and surface. */ areas: (number | null)[][]; /** What the seller agreed to leave out. */ left: string }
+type Quoted = Project & { seller?: ByTheSeller };
 const sameDesign = (a: Project, b: Project) => { const [x, y] = [a, b].map(p => JSON.stringify(p.rooms.map(r => [r.name, r.design, r.fittings, r.surfaces]))); return x === y; };
 
 /* ---- The article's own page ---- */
@@ -293,8 +296,8 @@ export class Showroom {
 
   /** The quotes made from a project, the latest first, each with the design it was made for. */
   private quotes(db: Db, code: string) {
-    return db.all(`SELECT d.id, d.number, d.at, d.total, d.closed, s.number AS sale, q.project FROM showroom_quotes q JOIN drafts d ON d.id = q.draft_id LEFT JOIN sales s ON s.id = d.sale_id WHERE q.code = ? ORDER BY d.id DESC`, code)
-      .map(q => ({ id: q.id as number, number: q.number as string, at: q.at as string, total: q.total as number, open: !q.closed, sale: q.sale as string | null, project: JSON.parse(q.project) as Project }));
+    return db.all(`SELECT d.id, d.number, d.at, d.total, d.closed, d.cart, c.name AS customer, s.number AS sale, q.project FROM showroom_quotes q JOIN drafts d ON d.id = q.draft_id LEFT JOIN sales s ON s.id = d.sale_id LEFT JOIN customers c ON c.id = d.customer_id WHERE q.code = ? ORDER BY d.id DESC`, code)
+      .map(q => ({ id: q.id as number, number: q.number as string, at: q.at as string, total: q.total as number, open: !q.closed, sale: q.sale as string | null, customer: q.customer as string | null, cart: JSON.parse(q.cart) as DraftLine[], project: JSON.parse(q.project) as Quoted }));
   }
 
   private project(ctx: Ctx, code: string, away: string, number = '') {
@@ -314,36 +317,38 @@ export class Showroom {
       return [{ id, name: p.name as string, sku: p.sku as string, baseUnit: p.baseUnit as string, width: p.width as number, height: p.height as number, photo: p.photo as string | null, stock: p.qty as number, units, price, proPrice }];
     });
     return { code, at: shown.at, away, /** The quote whose design is on the screen, asked for by its number. */ version: version?.number ?? null,
+      /** What was agreed then. It never follows the prices of today. */ saved: version && { at: version.at, customer: version.customer, areas: version.project.seller?.areas ?? null, left: version.project.seller?.left ?? '',
+        lines: version.cart.map(l => ({ label: l.label ?? '', qty: l.qty ?? 0, unit: l.was?.unit ?? '', price: l.was?.price ?? null })) },
       /** The quote of exactly this design. */ quote: own?.number ?? null, quoteTotal: own?.total ?? 0, quoteOpen: !!own?.open, sale: own?.sale ?? null,
       /** Quotes of the same code for another design. */ others: quotes.filter(q => q !== own && (q.open || q.sale)).map(q => ({ number: q.number, total: q.total, open: q.open, sale: q.sale, rooms: q.project.rooms.map(r => r.name) })),
       link: url && entry ? `${url}#q=${entry}&` : '',
       rooms, articles, missing: ids.filter(id => !articles.some(a => a.id === id)).length };
   }
 
-  /** An ordinary quote, with today's prices. Stock and accounts change only if it is sold later, at the counter. */
-  quote(ctx: Ctx, code: string, input: { id: string; /** The date of the project on the seller's screen. */ at: string; customerId: number | null; lines: { productId: number; unitId: number | null; qty: number }[] }) {
+  /** An ordinary quote, at the prices the seller had on the screen, refused when they are no longer those of today. Stock and accounts change only if it is sold later, at the counter. */
+  quote(ctx: Ctx, code: string, input: { id: string; /** The date of the project on the seller's screen. */ at: string; customerId: number | null; lines: { productId: number; unitId: number | null; qty: number; /** The price and the box on the seller's screen. */ was: Seen }[] } & ByTheSeller) {
     need(ctx, 'sales.sell');
     const { db } = ctx;
     needProjects(db);
     return db.tx(() => {
       const row = db.get('SELECT project FROM showroom_projects WHERE code = ?', code) ?? fail('Projet introuvable.', 'not_found', 404), project = JSON.parse(row!.project) as Project;
       const customer = input.customerId ? db.get('SELECT kind FROM customers WHERE id = ? AND active = 1', input.customerId) ?? fail('Client introuvable.', 'not_found', 404) : null;
-      const lines = input.lines.map((l, i) => {
-        const u = unitOf(ctx, l.productId, l.unitId), price = customer?.kind === 'pro' && u.proPrice != null ? u.proPrice : u.price;
-        if (!price) fail(`« ${u.product.name} » n'a pas encore de prix de vente.`, 'no_price');
-        return { cart: { key: `${code}-${i}`, productId: l.productId, unitId: l.unitId, label: u.product.name as string, qty: l.qty, price: null }, total: lineTotal(l.qty, price),
-          paper: { label: u.product.name as string, sku: u.product.sku as string, unit_name: u.name, qty: l.qty, unit_price: price, vat_rate: u.product.vat_rate as number, total: lineTotal(l.qty, price) } };
-      });
-      const total = lines.reduce((a, l) => a + l.total, 0);
       // A second click must find the first quote, not replace it.
       const again = db.get(`SELECT 1 FROM operations WHERE id = ? AND kind = 'draft'`, input.id);
       // A quote belongs to the design the seller had on the screen, and replaces only a quote of that same design.
       if (!again && project.at !== input.at) fail('Le client a changé son projet depuis. Rouvrez-le avant de faire le devis.', 'project_changed', 409);
+      const lines = input.lines.map((l, i) => {
+        const u = again ? unitOf(ctx, l.productId, l.unitId) : checkSeen(ctx, customer?.kind === 'pro', l), { price } = l.was;
+        if (!price) fail(`« ${u.product.name} » n'a pas encore de prix de vente.`, 'no_price');
+        return { cart: { key: `${code}-${i}`, productId: l.productId, unitId: l.unitId, label: u.product.name as string, qty: l.qty, price: null, was: { price, unit: u.name, factor: u.factor } }, total: lineTotal(l.qty, price),
+          paper: { label: u.product.name as string, sku: u.product.sku as string, unit_name: u.name, qty: l.qty, unit_price: price, vat_rate: u.product.vat_rate as number, total: lineTotal(l.qty, price) } };
+      });
+      const total = lines.reduce((a, l) => a + l.total, 0);
       const replaces = again ? null : this.quotes(db, code).find(q => q.open && sameDesign(q.project, project))?.id ?? null;
       const { id, number } = saveDraft(ctx, { id: input.id, kind: 'quote', customerId: input.customerId, total, cart: lines.map(l => l.cart), replaces });
       if (!again) {
         db.run('UPDATE showroom_projects SET draft_id = ? WHERE code = ?', id, code);
-        db.run('INSERT INTO showroom_quotes VALUES (?,?,?)', id, code, row!.project);
+        db.run('INSERT INTO showroom_quotes VALUES (?,?,?)', id, code, JSON.stringify({ ...project, seller: { areas: input.areas, left: input.left } } satisfies Quoted));
         audit(ctx, 'quote', 'showroom_project', code, { number, total: formatMoney(total) });
       }
       return { number, total, lines: lines.map(l => l.paper) };

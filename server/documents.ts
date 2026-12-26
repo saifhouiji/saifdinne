@@ -318,11 +318,13 @@ export class Documents {
     const lines = d.lines.filter(l => !l.skip);
     if (!lines.length) fail('Ajoutez au moins un article.');
     if (input.action === 'quote') {
+      const pro = !!d.customerId && this.db.get('SELECT kind FROM customers WHERE id = ?', d.customerId)?.kind === 'pro';
       const cart = lines.map((l, i) => {
         if (!l.label && !l.productId) fail(`Ligne ${i + 1} : choisissez l'article ou écrivez son nom.`);
         if (!l.qty || l.price == null) fail(`Ligne ${i + 1} : complétez la quantité et le prix.`);
-        const p = l.productId ? this.db.get('SELECT name, vat_rate FROM products WHERE id = ?', l.productId) : null;
-        return { key: `${input.id}-${i}`, productId: l.productId, unitId: l.unitId, label: p?.name ?? l.label, qty: l.qty, price: d.ttc ? l.price : withVat(l.price!, l.vat ?? p?.vat_rate ?? settings(this.db).vatRate) };
+        const u = l.productId ? unitOf(ctx, l.productId, l.unitId) : null, p = u?.product;
+        const price = d.ttc ? l.price! : withVat(l.price!, l.vat ?? p?.vat_rate ?? settings(this.db).vatRate);
+        return { key: `${input.id}-${i}`, productId: l.productId, unitId: l.unitId, label: p?.name ?? l.label, qty: l.qty, price, ...(u && { was: { price, unit: u.name, factor: u.factor, list: pro && u.proPrice != null ? u.proPrice : u.price } }) };
       });
       const r = saveDraft(ctx, { id: `${input.id}-devis`, kind: 'quote', customerId: d.customerId, total: cart.reduce((a, l) => a + lineTotal(l.qty!, l.price!), 0), cart });
       return { number: r.number, draftId: r.id };

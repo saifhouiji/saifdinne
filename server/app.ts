@@ -31,6 +31,8 @@ const opId = z.string().min(8).max(64);
 const text = z.string().trim().max(500).default('');
 const name = z.string().trim().min(1, 'Le nom est obligatoire.').max(200);
 const amount = z.number().int().min(0).max(1e12);
+/** The price and the content of a unit, as the seller saw them. */
+const seen = z.object({ price: amount, unit: z.string().max(200), factor: z.number().int().min(1).max(1e12), list: amount.optional() });
 const paid = z.number().int().positive().max(1e12);
 const qty = z.number().int().positive().max(1e12);
 const method = z.enum(['cash', 'card', 'transfer', 'cheque', 'bill']);
@@ -135,7 +137,8 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
   post('/showroom/key', none, ctx => showroom.newKey(ctx));
   post('/showroom/send', none, ctx => showroom.sendNow(ctx));
   get('/showroom/projects/:code', (ctx, r) => showroom.openProject(ctx, String(r.params.code), String(r.query.devis ?? '')));
-  post('/showroom/projects/:code/quote', z.object({ id: opId, at: z.string().max(40), customerId: id.nullable(), lines: z.array(z.object({ productId: id, unitId: id.nullable(), qty })).min(1).max(100) }), (ctx, b, p) => showroom.quote(ctx, String(p.code), b));
+  post('/showroom/projects/:code/quote', z.object({ id: opId, at: z.string().max(40), customerId: id.nullable(), lines: z.array(z.object({ productId: id, unitId: id.nullable(), qty, was: seen })).min(1).max(100),
+    areas: z.array(z.array(amount.nullable()).max(20)).max(20), left: z.string().max(2000) }), (ctx, b, p) => showroom.quote(ctx, String(p.code), b));
 
   /* Stock */
   get('/layout', ctx => stock.layout(ctx));
@@ -218,7 +221,7 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
     return { job: await printing.next(ctxOf(req), papers, stop => reply.raw.once('close', stop)) };
   });
   get('/drafts', ctx => sales.listDrafts(ctx));
-  post('/drafts', z.object({ id: opId, kind: z.enum(['quote', 'hold']), customerId: id.nullable(), total: amount, cart: z.array(z.any()).max(300), replaces: id.nullable().optional() }), (ctx, b) => sales.saveDraft(ctx, b));
+  post('/drafts', z.object({ id: opId, kind: z.enum(['quote', 'hold']), customerId: id.nullable(), total: amount, cart: z.array(z.looseObject({ productId: id.nullish(), unitId: id.nullish(), qty: z.number().nullish(), price: amount.nullish(), was: seen.optional() })).max(300), replaces: id.nullable().optional() }), (ctx, b) => sales.saveDraft(ctx, b));
   post('/drafts/:id/close', none, (ctx, _b, p) => sales.closeDraft(ctx, num(p.id)));
   post('/missed-sales', z.object({ label: name, productId: id.nullable().default(null), qty: qty.nullable().default(null) }), (ctx, b) => sales.missedSale(ctx, b));
 

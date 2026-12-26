@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { test, type TestContext } from 'node:test';
 import { buildApp } from '../server/app.ts';
 import { Db } from '../server/db.ts';
+import { unitOf } from '../server/purchases.ts';
 import { catalogue, saveArticle, Showroom, siteAddress, type ShowroomInput } from '../server/showroom.ts';
 import { countedIn, piecesFor, piecesIn, projectCode, saleOf } from '../shared/showroom.ts';
 import { lineTotal } from '../shared/units.ts';
@@ -147,11 +148,11 @@ test('a project becomes a quote with today\'s prices, and changes neither stock 
   assert.deepEqual([p.missing, p.articles.length, p.articles[0]!.stock], [1, 1, 20_000]);
   const l = p.rooms[0]!.surfaces[0]!, need = saleOf(piecesFor(l.m2!, l.lines[0]!.share, l.lines[0]!.waste, p.articles[0]!), p.articles[0]!)!;
   assert.deepEqual([need.unit, need.qty, p.articles[0]!.price], ['boîte', 8000, 43_200]);
-  const input = { id: uid(), at: p.at, customerId: null, lines: [{ productId: id, unitId: need.unitId, qty: need.qty }] };
+  const input = { id: uid(), at: p.at, customerId: null, areas: [[10 * DT]], left: '', lines: [{ productId: id, unitId: need.unitId, qty: need.qty, was: { price: 43_200, unit: 'boîte', factor: p.articles[0]!.units[0]!.factor } }] };
   const q = room.quote(employee, CODE, input);
   assert.equal(q.total, 8 * 43_200);
   assert.equal(room.quote(employee, CODE, input).number, q.number, 'a second click finds the same quote');
-  const pro = room.quote(employee, CODE, { ...input, id: uid(), customerId: customer(0, 'pro') });
+  const pro = room.quote(employee, CODE, { ...input, id: uid(), customerId: customer(0, 'pro'), lines: input.lines.map(l => ({ ...l, was: { ...l.was, price: 36_000 } })) });
   assert.equal(pro.total, 8 * 36_000, 'the price for professionals');
   assert.equal(db.get(`SELECT COUNT(*) AS n FROM drafts WHERE kind = 'quote' AND closed = 0`)!.n, 1, 'the new quote replaces the open one');
   assert.equal(qty(id), 20_000);
@@ -184,7 +185,7 @@ test('the site learns how each tile is sold, with the price that the counter cha
 test('a quote keeps the design it was made for, whatever the customer does next', async t => {
   const { s, room, employee, id, project, db } = await joined(t), other = { ...project([id], 3), at: '2026-12-25T11:00:00.000Z' };
   other.rooms[0]!.name = 'Salle de bain';
-  const quote = (at: string, qty: number) => room.quote(employee, CODE, { id: uid(), at, customerId: null, lines: [{ productId: id, unitId: null, qty }] }).number;
+  const quote = (at: string, qty: number) => room.quote(employee, CODE, { id: uid(), at, customerId: null, areas: [[4 * DT]], left: 'Sol', lines: [{ productId: id, unitId: null, qty, was: { price: unitOf(employee, id, null).price, unit: 'pièce', factor: 1000 } }] }).number;
   s.projects[CODE] = project([id]);
   const first = await room.openProject(employee, CODE), one = quote(first.at, 1000);
   // Showing the code again changes the date and the picture, not the design.
@@ -199,10 +200,29 @@ test('a quote keeps the design it was made for, whatever the customer does next'
   assert.equal(db.get('SELECT COUNT(*) AS n FROM drafts WHERE closed = 0')!.n, 2, 'the first quote is not replaced');
   const old = await room.openProject(employee, CODE, one);
   assert.deepEqual([old.version, old.quote, old.rooms[0]!.name, old.rooms[0]!.surfaces[0]!.m2], [one, one, 'Cuisine', 10]);
+  assert.deepEqual(old.saved, { at: old.saved!.at, customer: null, areas: [[4000]], left: 'Sol', lines: [{ label: old.articles[0]!.name, qty: 1000, unit: 'm²', price: unitOf(employee, id, null).price }] }, 'what the seller changed is kept');
   const three = quote(second.at, 3000), now = await room.openProject(employee, CODE);
   assert.deepEqual([now.quote, now.others.map(q => q.number)], [three, [one]], 'a quote of the same design is replaced');
   assert.notEqual(two, three);
   await assert.rejects(room.openProject(employee, CODE, 'D-inconnu'), /Devis introuvable/);
+});
+
+test('a quote is saved at the price on the screen, or not at all, and never changes afterwards', async t => {
+  const { s, room, employee, id, project, db } = await joined(t);
+  s.projects[CODE] = project([id]);
+  const p = await room.openProject(employee, CODE), box = p.articles[0]!.units[0]!, count = () => db.get('SELECT COUNT(*) AS n FROM drafts')!.n;
+  const quote = (price: number, factor = box.factor) => room.quote(employee, CODE, { id: uid(), at: p.at, customerId: null, areas: [[12 * DT]], left: '', lines: [{ productId: id, unitId: box.id, qty: 9 * DT, was: { price, unit: box.name, factor } }] });
+  assert.throws(() => quote(43_200 - 1), /a changé.*43,200/);
+  assert.throws(() => quote(43_200, box.factor + 1), /Le contenu de l'unité/);
+  assert.equal(count(), 0, 'nothing is written');
+  const { number, total } = quote(43_200);
+  assert.equal(total, 9 * 43_200);
+  db.run('UPDATE products SET price = price * 2, name = ? WHERE id = ?', 'Autre nom', id);
+  db.run('UPDATE product_units SET price = NULL, factor = factor * 2 WHERE id = ?', box.id);
+  const { saved, quoteTotal } = await room.openProject(employee, CODE, number);
+  assert.deepEqual([saved!.lines.map(l => [l.qty, l.unit, l.price]), saved!.areas, quoteTotal], [[[9 * DT, box.name, 43_200]], [[12 * DT]], 9 * 43_200]);
+  assert.throws(() => quote(43_200), /a changé/);
+  assert.equal(count(), 1);
 });
 
 test('projects are off until the owner turns them on', async t => {
@@ -214,7 +234,7 @@ test('projects are off until the owner turns them on', async t => {
   await room.sync();
   assert.equal(s.catalogue.access.projects, false);
   await assert.rejects(room.openProject(employee, CODE), /ne sont pas activés/);
-  assert.throws(() => room.quote(employee, CODE, { id: uid(), at: '', customerId: null, lines: [{ productId: id, unitId: null, qty: DT }] }), /ne sont pas activés/);
+  assert.throws(() => room.quote(employee, CODE, { id: uid(), at: '', customerId: null, areas: [], left: '', lines: [{ productId: id, unitId: null, qty: DT, was: { price: 1, unit: 'pièce', factor: 1000 } }] }), /ne sont pas activés/);
   assert.deepEqual(room.overview(employee).projects, []);
   const fresh = world();
   assert.equal(new Showroom(fresh.db).overview(fresh.admin).manage!.conf.projects, false);

@@ -240,3 +240,19 @@ The SHF logo is on the menu, the sign-in page, the icons, the Windows shortcut, 
 It is drawn in `web/src/logo.tsx` and in the same file of tile-showroom, and takes the colour of the text around it. The logo setting of the showroom stays, for the showroom and the sign only: empty now means the SHF logo, so nothing has to be uploaded or sent. Address, phone and tax number stay settings, because this repository is public.
 
 *Revisit when:* the program is given to another shop. The logo on the papers would then become a setting.
+
+## 33. A quote says what was announced, and a sale uses the prices of the day
+
+**Status:** the rule was chosen by saif on 2026-12-26: "Always today's price, with a warning to the seller." The details below were chosen by Claude, to be confirmed.
+
+An external review found three silent changes. A quote could be saved at another price than the one on the seller's screen. A quote seen again was calculated again. A quote turned into a sale took the new prices without a word.
+
+- Each line of a saved basket keeps the price and the content of its unit as the seller saw them (`was`). The server refuses a quote when one of them is no longer true, and writes nothing. The seller sees both amounts and the difference, then confirms or stops.
+- Turning a quote into a sale, or taking back a basket on hold, compares it with the articles of today. When something differs, nothing enters the basket before the seller has read the quote's total, today's total and the difference. The old price cannot be chosen. A discount typed on a quote stays while the normal price is the same, and goes when it changes.
+- The basket keeps showing the number and the amount of the quote beside its own total.
+- "Voir ce qui a été chiffré" shows the saved quantities, prices, areas and omissions, and calculates nothing. Quotes made before 0.2.2 have only their total, and the page says so.
+- The printed quote says that the price of the day of the sale applies.
+
+No table changed: these facts are in the JSON that quotes already had, so 0.2.1 and 0.2.2 open the same database.
+
+*Revisit when* saif wants to honour a quote for a number of days.

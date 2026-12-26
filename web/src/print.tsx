@@ -38,6 +38,7 @@ export function Invoice({ sale, shop, title }: { sale: Row; shop: Settings; titl
       <p className="split big"><span>Total TTC</span><span>{dt(sale.total)}</span></p>
       {sale.credit > 0 && <p className="split"><span>Reste dû</span><span>{dt(sale.credit)}</span></p>}
     </div>
+    {title === 'Devis' && <p>Prix au {date(issued)}. Le prix appliqué est celui du jour de la vente.</p>}
   </>;
 }
 

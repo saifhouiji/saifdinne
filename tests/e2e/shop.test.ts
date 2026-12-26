@@ -284,6 +284,69 @@ test('a basket on hold taken on two devices is paid once, also after the page is
   assert.deepEqual(errors, []);
 });
 
+test('a quote never becomes a sale at another price without a choice', async t => {
+  const { page, server, port, errors } = await shop(t);
+  const shot = async (name: string) => { if (process.env.SHOTS) { mkdirSync(process.env.SHOTS, { recursive: true }); await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); } };
+  const price = async (p: number) => { const { id, name, baseUnit, vatRate, barcodes } = (await server.get('/products'))[0]; await server.post('/products', { id, name, baseUnit, price: p, vatRate, minStock: 0, maxStock: 0, units: [], barcodes }); };
+  page.on('dialog', d => void d.accept());
+  const total = (text: string) => page.locator('.cart-total').getByText(text).waitFor();
+  const drafts = async () => (await server.get('/drafts') as { number: string; total: number }[]).map(d => d.total);
+  await page.evaluate(() => { window.print = () => window.dispatchEvent(new Event('afterprint')); });
+  await page.locator('.results').getByText('Marteau').click();
+  await total('18,500');
+  // The price changes on another device while the basket is on the screen: the quote is refused, then made at the new price.
+  await price(20_000);
+  await page.getByRole('button', { name: 'Faire un devis' }).click();
+  await page.getByText("Aucun devis n'est enregistré").waitFor();
+  assert.deepEqual(await drafts(), []);
+  await total('20,000');
+  await page.getByRole('button', { name: 'Faire un devis' }).click();
+  await page.getByText('Panier vide').waitFor();
+  assert.deepEqual(await drafts(), [20_000]);
+
+  // And again after the quote, on another device, so this screen still has the old price.
+  const convert = async () => { await page.goto(`http://localhost:${port}/ventes?onglet=devis`); await page.getByRole('button', { name: 'Transformer en vente' }).click(); };
+  await convert();
+  await total('20,000');
+  assert.equal(await page.getByRole('dialog').count(), 0, 'the same price asks nothing');
+  await page.locator('.origin').getByText('20,000').waitFor();
+  await page.getByRole('button', { name: 'Vider le panier' }).click();
+  await page.getByRole('link', { name: 'Ventes', exact: true }).first().click();
+  await page.getByRole('tab', { name: 'Devis' }).click();
+  await price(25_000);
+  await page.getByRole('button', { name: 'Transformer en vente' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByText('+5,000').waitFor();
+  await dialog.getByText('Prix : 20,000 DT avant, 25,000 DT maintenant').waitFor();
+  await shot('devis-prix-change');
+  assert.equal(await page.locator('.cart-lines li').count(), 0, 'nothing is in the basket before the choice');
+  await dialog.getByRole('button', { name: 'Annuler' }).click();
+  await page.waitForURL(/\/ventes\?onglet=devis$/);
+  assert.deepEqual(await drafts(), [20_000], 'the quote is untouched');
+  await page.getByRole('button', { name: 'Transformer en vente' }).click();
+  await dialog.getByRole('button', { name: 'Continuer à 25,000 DT' }).click();
+  await total('25,000');
+  await page.locator('.origin').getByText('écart +5,000').waitFor();
+  await shot('devis-panier');
+
+  await page.getByRole('button', { name: 'Vider le panier' }).click();
+
+  // A discount belongs to the price it was given on.
+  const { id: discounted } = await server.post('/drafts', { id: 'remise-1', kind: 'quote', customerId: null, total: 24_000, cart: [{ key: 'r', productId: 1, unitId: null, label: 'Marteau', qty: 1000, price: 24_000, was: { price: 24_000, unit: 'pièce', factor: 1000, list: 25_000 } }] });
+  const row = () => page.locator('tr', { hasText: '24,000 DT' }).getByRole('button', { name: 'Transformer en vente' });
+  assert.ok(discounted);
+  await page.goto(`http://localhost:${port}/ventes?onglet=devis`);
+  await row().click();
+  await total('24,000');
+  await price(30_000);
+  await page.goto(`http://localhost:${port}/ventes?onglet=devis`);
+  await row().click(); // the page asks before it replaces a basket
+  await dialog.getByText('Une remise avait été accordée').waitFor();
+  await dialog.getByRole('button', { name: 'Continuer à 30,000 DT' }).click();
+  await total('30,000');
+  assert.deepEqual(errors, []);
+});
+
 test('a label shows the price of the unit that its code sells, and a shared code is refused', async t => {
   const { page, server, port, dir, errors } = await shop(t);
   const vis = { name: 'Vis', baseUnit: 'pièce', price: 100, vatRate: 19, minStock: 0, maxStock: 0, units: [{ name: 'boîte', factor: 200_000, price: 15_000 }, { name: 'sachet', factor: 50_000 }], barcodes: [{ code: '6190000000017', unitName: 'boîte' }] };
