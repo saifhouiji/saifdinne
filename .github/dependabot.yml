@@ -4,10 +4,6 @@ updates:
     directory: /
     schedule: { interval: monthly }
     groups: { npm: { patterns: ['*'], update-types: [minor, patch] } }
-  - package-ecosystem: npm
-    directory: /showroom
-    schedule: { interval: monthly }
-    groups: { npm: { patterns: ['*'], update-types: [minor, patch] } }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
