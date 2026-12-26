@@ -108,6 +108,9 @@ test('from a new tile in HouijiStore to the quote of a customer who tried it', {
   await owner.evaluate(() => { window.print = () => {}; });
   await owner.getByRole('button', { name: 'Imprimer en A4' }).click();
   await owner.locator('.poster .code').waitFor({ state: 'attached' });
+  const words = await owner.locator('.poster').evaluate(p => p.textContent);
+  assert.match(words!, /Houiji Showroom[\s\S]*© Houiji$/);
+  assert.equal(await owner.locator('.poster svg.logo').count(), 1, 'the logo is there without any setting');
   const paper = await owner.pdf({ preferCSSPageSize: true, printBackground: true, ...(shots ? { path: `${shots}/affiche.pdf` } : {}) });
   assert.equal(paper.toString('latin1').match(/\/Type \/Page\b/g)?.length, 1, 'the sign is one page');
   await owner.evaluate(() => window.dispatchEvent(new Event('afterprint')));

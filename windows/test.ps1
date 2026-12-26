@@ -61,6 +61,8 @@ $next = Copy-Package 'next' '99.0.1'
 Check ((Install $next) -eq 0) 'a good update'
 Check ((Invoke-RestMethod "$base/health").version -eq '99.0.1') 'the new version answers'
 Check ((Test-Path "$desktop\HouijiStore.url") -and -not (Test-Path "$desktop\Rackwell.url")) 'one shortcut, with the new name'
+$icon = [string](Get-Content "$desktop\HouijiStore.url" | Where-Object { $_ -like 'IconFile=*' }) -replace '^IconFile='
+Check ($icon -and (Test-Path $icon)) 'with the logo'
 Check (@(Invoke-RestMethod "$base/customers" -WebSession $session)[0].name -eq 'Client gardé') 'the data is still there'
 
 Invoke-WebRequest "$base/backup" -WebSession $session -OutFile "$env:RUNNER_TEMP\retour.db" -UseBasicParsing

@@ -148,7 +148,10 @@ if (-not (Wait-Rackwell $version)) {
 # 5. Open the shop network, add the shortcut, and tidy up.
 Remove-NetFirewallRule -Name 'Rackwell' -ErrorAction SilentlyContinue
 New-NetFirewallRule -Name 'Rackwell' -DisplayName 'HouijiStore' -Direction Inbound -Protocol TCP -LocalPort $Port, ($Port + 443) -Action Allow -Profile Private, Domain -RemoteAddress LocalSubnet | Out-Null
-[IO.File]::WriteAllText($shortcut, "[InternetShortcut]`r`nURL=http://localhost:$Port`r`n")
+# Outside the folder of the version, so that the shortcut keeps its icon after an update.
+$icon = Join-Path $app 'HouijiStore.ico'
+Copy-Item (Join-Path $target 'dist\houijistore.ico') $icon -Force
+[IO.File]::WriteAllText($shortcut, "[InternetShortcut]`r`nURL=http://localhost:$Port`r`nIconFile=$icon`r`nIconIndex=0`r`n")
 Remove-Item $oldShortcut -ErrorAction SilentlyContinue
 Get-ChildItem (Join-Path $app 'versions') -Directory | Sort-Object CreationTime -Descending | Select-Object -Skip 2 | Remove-Item -Recurse -Force
 Get-ChildItem $data -Directory -Filter 'avant-*' | Sort-Object Name -Descending | Select-Object -Skip 3 | Remove-Item -Recurse -Force

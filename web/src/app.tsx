@@ -16,6 +16,7 @@ import { Reports } from './pages/reports.tsx';
 import { SalePage, Sales } from './pages/sales.tsx';
 import { ProjectPage, ShowroomPage } from './pages/showroom.tsx';
 import { Stock } from './pages/stock.tsx';
+import { Logo } from './logo.tsx';
 import { Field, Loading, SessionContext } from './ui.tsx';
 
 const Plan = lazy(() => import('./pages/plan.tsx'));
@@ -67,7 +68,7 @@ function Gate({ setup, onDone }: { setup?: boolean; onDone: () => void }) {
     try { await post(setup ? '/setup' : '/login', f); onDone(); } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   };
   return <div className="gate"><form onSubmit={submit}>
-    <div><h1>{setup ? 'Bienvenue dans HouijiStore' : 'HouijiStore'}</h1><p className="sub">{setup ? "Créez le compte de l'administrateur. Vous ajouterez les employés ensuite." : 'Connectez-vous avec votre compte personnel.'}</p></div>
+    <div><Logo /><h1>{setup ? 'Bienvenue dans HouijiStore' : 'HouijiStore'}</h1><p className="sub">{setup ? "Créez le compte de l'administrateur. Vous ajouterez les employés ensuite." : 'Connectez-vous avec votre compte personnel.'}</p></div>
     {setup && <><Field label="Nom du magasin"><input {...bind('shopName')} autoFocus /></Field><Field label="Votre nom"><input {...bind('name')} /></Field></>}
     <Field label="Identifiant"><input {...bind('username')} autoFocus={!setup} autoCapitalize="none" autoComplete="username" /></Field>
     <Field label="Mot de passe" hint={setup ? '8 caractères au minimum' : undefined}><input type="password" {...bind('password')} autoComplete={setup ? 'new-password' : 'current-password'} /></Field>
@@ -131,7 +132,7 @@ function Shell({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
     <div className="shell">
       <div className="menu-button"><button aria-label="Menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Menu /></button>{items.find(([to]) => (to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(`${to}/`)))?.[1] ?? 'HouijiStore'}</div>
       <nav className={menu ? 'rail open' : 'rail'} aria-label="Menu principal">
-        <div className="brand"><img src="/icon.svg" alt="" />HouijiStore</div>
+        <div className="brand"><Logo />HouijiStore</div>
         {items.map(([to, label, Icon]) => <NavLink key={to} to={to} end={to === '/' || to === '/vente'} onClick={() => setMenu(false)}><Icon size={19} />{label}</NavLink>)}
         <div className="who"><b>{user.name}</b><span>{me.settings!.shopName}</span>
           <button onClick={() => { if (mine.length && !confirm('Des ventes attendent encore d\'être envoyées depuis cet appareil. Se déconnecter quand même ?')) return; post('/logout').catch(() => {}).finally(() => { localStorage.removeItem('me'); location.assign('/'); }); }}><LogOut size={16} />Se déconnecter</button></div>
