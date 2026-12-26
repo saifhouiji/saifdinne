@@ -218,3 +218,15 @@ These keep the first name: the database file and its daily copies, the folders i
 Tables scrolled sideways, so the last columns were off the screen: the total of a sale, the price of an article, the gap of a till, the button that prints a sign. Below 640 pixels, each row is now a card with the name and the amount on its first line. It is one style for all tables (`.cards` in `style.css`), and `web/src/cards.ts` copies each heading into its cells. A new table needs `ref={cards}`, and the class `key` on the heading of the amount that matters most.
 
 *Revisit when:* a table needs to be compared line by line on a phone.
+
+## 31. The phone and the counter count the same way, and a quote keeps its design
+
+**Status:** made by Claude on 2026-12-26 after an external review, to be confirmed by saif.
+
+The phone multiplied the area by the price of one m², while the counter sold whole boxes, so the customer could be told 353 DT and asked 384 DT. HouijiStore now sends how each tile is sold: the unit, the tiles in it and its retail price. Both sides round up to the same boxes. The rule is written twice, once in each repository, because neither program can load the other's code; the same cases are in the tests of both. A showroom that receives no unit from an older HouijiStore shows no total.
+
+A quote stores a copy of the project it was made from. The customer may change the project afterwards, and a seller must never read an old amount beside a new design.
+
+A label carries the number of the article beside its reference. A reference can change or be given to another article; the number cannot.
+
+An employee may still change the VAT rate and the content of a box, because deliveries need it. The change is saved at once and the administrator is told. *Revisit when* saif wants these changes to wait for approval: it would then be a permission.

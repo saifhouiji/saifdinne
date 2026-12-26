@@ -301,4 +301,9 @@ CREATE TABLE showroom_projects (
   code TEXT PRIMARY KEY, at TEXT NOT NULL, opened_at TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id), project TEXT NOT NULL, draft_id INTEGER REFERENCES drafts(id)
 ) STRICT;
 CREATE INDEX showroom_projects_opened ON showroom_projects(opened_at);
+`, `
+/* The project as it was when each quote was made. The customer may change the project afterwards; the quote keeps showing what was quoted. */
+CREATE TABLE showroom_quotes (draft_id INTEGER PRIMARY KEY REFERENCES drafts(id), code TEXT NOT NULL REFERENCES showroom_projects(code), project TEXT NOT NULL) STRICT;
+CREATE INDEX showroom_quotes_code ON showroom_quotes(code);
+INSERT INTO showroom_quotes SELECT draft_id, code, project FROM showroom_projects WHERE draft_id IS NOT NULL;
 `];

@@ -394,3 +394,20 @@ test('a flagged operation leaves the list once someone has looked at it', () => 
   assert.equal(list().length, 0);
   assert.equal(w.db.get('SELECT reviewed_by FROM audit_log WHERE review = 1')!.reviewed_by, w.admin.user.id);
 });
+
+test('a change of VAT or of the content of a box is written with both values, and shown to the administrator', () => {
+  const { db, admin, employee, product } = world(), id = product({ name: 'Faïence', baseUnit: 'm²', units: [{ name: 'boîte', factor: 1440, price: null, proPrice: null }] });
+  const p = listProducts(admin, [id])[0]!, save = (who: Ctx, over: object) => saveProduct(who, { ...p, ...over } as never), units = (factor: number) => [{ ...p.units[0]!, factor }];
+  const last = () => { const a = db.get('SELECT * FROM audit_log ORDER BY id DESC LIMIT 1')!; return [JSON.parse(a.detail).flags, a.review]; };
+  save(employee, { name: 'Faïence bleue' });
+  assert.deepEqual(last(), [undefined, 0]);
+  save(employee, { vatRate: 7, units: units(1500) });
+  assert.deepEqual(last(), [['TVA : 19 % → 7 %.', 'Contenu de « boîte » : 1,44 → 1,5 m².'], 1]);
+  const waiting = () => (home(admin) as { toReview: number }).toReview;
+  assert.equal(waiting(), 1);
+  save(admin, { vatRate: 19, units: units(1440) });
+  assert.deepEqual([last()[1], waiting()], [0, 1], 'their own change needs no check');
+  save(employee, { vatRate: 19, units: [] });
+  save(employee, { vatRate: 19, units: [{ name: 'boîte', factor: 2000, price: null, proPrice: null }] });
+  assert.deepEqual(last(), [['Contenu de « boîte » : 1,44 → 2 m².', 'Unité ajoutée : « boîte », 2 m².'], 1], 'removing the box first does not hide it');
+});

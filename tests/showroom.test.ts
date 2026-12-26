@@ -8,6 +8,7 @@ import { buildApp } from '../server/app.ts';
 import { Db } from '../server/db.ts';
 import { catalogue, saveArticle, Showroom, siteAddress, type ShowroomInput } from '../server/showroom.ts';
 import { countedIn, piecesFor, piecesIn, projectCode, saleOf } from '../shared/showroom.ts';
+import { lineTotal } from '../shared/units.ts';
 import { DT, uid, world } from './helpers.ts';
 
 const jpeg = (n = 0) => Buffer.from([0xff, 0xd8, 0xff, 0xe0, n]);
@@ -76,8 +77,9 @@ test('only what the owner chose to show leaves the shop', async t => {
   const { s, room, admin, stockUp, id, product } = await joined(t);
   product({ name: 'Article privé' });
   assert.equal(s.catalogue.tiles.length, 1);
-  assert.deepEqual(Object.keys(s.catalogue.tiles[0]).sort(), ['finish', 'h', 'id', 'image', 'motif', 'name', 'price', 'ref', 'use', 'w']);
+  assert.deepEqual(Object.keys(s.catalogue.tiles[0]).sort(), ['finish', 'h', 'id', 'image', 'motif', 'name', 'pack', 'price', 'ref', 'use', 'w']);
   assert.equal(s.catalogue.tiles[0].price, null, 'no price until the owner asks for it');
+  assert.deepEqual(s.catalogue.tiles[0].pack, { unit: 'boîte', pieces: 8, price: null }, 'the box, without its price');
   assert.equal(s.images.size, 1);
   stockUp(id, 5 * DT, 11_111);
   await room.saveSite(admin, { url: s.url, ...conf, showPrices: true, showStock: true });
@@ -145,7 +147,7 @@ test('a project becomes a quote with today\'s prices, and changes neither stock 
   assert.deepEqual([p.missing, p.articles.length, p.articles[0]!.stock], [1, 1, 20_000]);
   const l = p.rooms[0]!.surfaces[0]!, need = saleOf(piecesFor(l.m2!, l.lines[0]!.share, l.lines[0]!.waste, p.articles[0]!), p.articles[0]!)!;
   assert.deepEqual([need.unit, need.qty, p.articles[0]!.price], ['boîte', 8000, 43_200]);
-  const input = { id: uid(), customerId: null, lines: [{ productId: id, unitId: need.unitId, qty: need.qty }] };
+  const input = { id: uid(), at: p.at, customerId: null, lines: [{ productId: id, unitId: need.unitId, qty: need.qty }] };
   const q = room.quote(employee, CODE, input);
   assert.equal(q.total, 8 * 43_200);
   assert.equal(room.quote(employee, CODE, input).number, q.number, 'a second click finds the same quote');
@@ -158,6 +160,51 @@ test('a project becomes a quote with today\'s prices, and changes neither stock 
   assert.equal(room.overview(employee).projects[0]!.quote, pro.number);
 });
 
+test('the site learns how each tile is sold, with the price that the counter charges', () => {
+  const { admin, product, db } = world(), size = { width: 200, height: 300 };
+  const packs = (over: object) => {
+    const id = product({ price: 32 * DT, baseUnit: 'm²', ...over });
+    saveArticle(admin, id, tile(size));
+    const t = catalogue(db).sent.tiles.find(x => x.id === String(id))!;
+    return [t.price, t.pack];
+  };
+  new Showroom(db).overview(admin);
+  db.run('UPDATE showroom SET conf = ?', JSON.stringify({ ...conf, showPrices: true }));
+  // The phone's half of these cases is in tests/design.test.ts of tile-showroom. Change both.
+  assert.deepEqual(packs({ units: [{ name: 'boîte', factor: 1500, price: null, proPrice: null }] }), [32, { unit: 'boîte', pieces: 25, price: 48 }]);
+  assert.deepEqual(packs({ units: [{ name: 'boîte', factor: 1500, price: 45_500, proPrice: null }] }), [30.333, { unit: 'boîte', pieces: 25, price: 45.5 }], 'a special price of the box');
+  assert.deepEqual(packs({}), [32, { unit: 'm²', pieces: null, price: 32 }]);
+  assert.deepEqual(packs({ baseUnit: 'pièce', price: 1925 }), [32.083, { unit: 'pièce', pieces: 1, price: 1.925 }]);
+  assert.deepEqual(packs({ price: 0 }), [null, { unit: 'm²', pieces: null, price: null }]);
+  const box = { ...size, baseUnit: 'm²', units: [{ id: 1, name: 'boîte', factor: 1500 }] };
+  assert.deepEqual([piecesFor(10, 1, 0.1, size), saleOf(184, box)!.qty * 48], [184, 384 * DT]);
+  assert.equal(lineTotal(saleOf(184, { ...box, units: [] })!.qty, 32 * DT), 353_280);
+});
+
+test('a quote keeps the design it was made for, whatever the customer does next', async t => {
+  const { s, room, employee, id, project, db } = await joined(t), other = { ...project([id], 3), at: '2026-12-25T11:00:00.000Z' };
+  other.rooms[0]!.name = 'Salle de bain';
+  const quote = (at: string, qty: number) => room.quote(employee, CODE, { id: uid(), at, customerId: null, lines: [{ productId: id, unitId: null, qty }] }).number;
+  s.projects[CODE] = project([id]);
+  const first = await room.openProject(employee, CODE), one = quote(first.at, 1000);
+  // Showing the code again changes the date and the picture, not the design.
+  s.projects[CODE] = { ...project([id]), at: '2026-12-25T10:30:00.000Z' };
+  assert.deepEqual((({ quote, quoteOpen, others }) => [quote, quoteOpen, others])(await room.openProject(employee, CODE)), [one, true, []]);
+  s.projects[CODE] = other;
+  const second = await room.openProject(employee, CODE);
+  assert.deepEqual([second.quote, second.others.map(q => [q.number, q.rooms])], [null, [[one, ['Cuisine']]]]);
+  assert.equal(room.overview(employee).projects[0]!.changed, true);
+  assert.throws(() => quote(first.at, 1000), /a changé son projet/, 'the seller still had the first design on the screen');
+  const two = quote(second.at, 2000);
+  assert.equal(db.get('SELECT COUNT(*) AS n FROM drafts WHERE closed = 0')!.n, 2, 'the first quote is not replaced');
+  const old = await room.openProject(employee, CODE, one);
+  assert.deepEqual([old.version, old.quote, old.rooms[0]!.name, old.rooms[0]!.surfaces[0]!.m2], [one, one, 'Cuisine', 10]);
+  const three = quote(second.at, 3000), now = await room.openProject(employee, CODE);
+  assert.deepEqual([now.quote, now.others.map(q => q.number)], [three, [one]], 'a quote of the same design is replaced');
+  assert.notEqual(two, three);
+  await assert.rejects(room.openProject(employee, CODE, 'D-inconnu'), /Devis introuvable/);
+});
+
 test('projects are off until the owner turns them on', async t => {
   const { s, room, admin, employee, id, project } = await joined(t);
   s.projects[CODE] = project([id]);
@@ -167,7 +214,7 @@ test('projects are off until the owner turns them on', async t => {
   await room.sync();
   assert.equal(s.catalogue.access.projects, false);
   await assert.rejects(room.openProject(employee, CODE), /ne sont pas activés/);
-  assert.throws(() => room.quote(employee, CODE, { id: uid(), customerId: null, lines: [{ productId: id, unitId: null, qty: DT }] }), /ne sont pas activés/);
+  assert.throws(() => room.quote(employee, CODE, { id: uid(), at: '', customerId: null, lines: [{ productId: id, unitId: null, qty: DT }] }), /ne sont pas activés/);
   assert.deepEqual(room.overview(employee).projects, []);
   const fresh = world();
   assert.equal(new Showroom(fresh.db).overview(fresh.admin).manage!.conf.projects, false);

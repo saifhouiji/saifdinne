@@ -167,6 +167,48 @@ test('from a new tile in HouijiStore to the quote of a customer who tried it', {
   const [article] = (await server.get('/products')) as { qty: number }[];
   assert.equal(article!.qty, 0, 'the stock did not move');
 
+  // With prices shown, the phone announces what the counter charged.
+  await owner.goto(`http://localhost:${port}/showroom?onglet=reglages`);
+  await owner.getByLabel('Afficher les prix au m²').check();
+  await owner.getByRole('button', { name: 'Enregistrer' }).click();
+  await owner.getByText('Réglages du showroom enregistrés').waitFor();
+  for (let i = 0; !(await server.get('/showroom')).manage.upToDate; i++) { assert.ok(i < 50); await new Promise(r => setTimeout(r, 200)); }
+  await customer.reload();
+  await settled();
+  await customer.click('text=Terminer');
+  assert.equal(await customer.locator('.lines input').first().inputValue(), '10', 'the measure is still there');
+  assert.match(await customer.innerText('.total'), /8 × boîte de 25, soit 200 pièces[\s\S]*384,000 DT/);
+  await shot(customer, 'client-total');
+
+  // The customer adds a second surface without its area: the quote stays with the first design, and the seller must agree to leave it out.
+  await customer.click('[aria-label="Fermer"]');
+  await customer.click('.zones >> text="Murs"');
+  await customer.click('.tile:has-text("Marsa")');
+  await customer.click('text=Terminer');
+  await customer.click('text=Montrer au vendeur');
+  assert.equal(await customer.innerText('.project b'), code);
+  await owner.goto(`http://localhost:${port}/showroom/projets/${code}`);
+  await owner.getByText('le client a changé son projet depuis').waitFor();
+  const make = owner.getByRole('button', { name: 'Créer le devis' });
+  assert.equal(await make.isDisabled(), true);
+  await owner.getByText('Non compté (1) : Faïence Marsa bleue (surface manquante)').waitFor();
+  await shot(owner, 'projet-partiel', true);
+  await owner.getByLabel('Continuer sans').check();
+  assert.equal(await make.isDisabled(), false);
+  await owner.getByLabel(/^Murs \(m²\)/).fill('0');
+  await owner.getByText('Non compté').waitFor({ state: 'detached' });
+  await owner.getByText('Voir ce qui a été chiffré').click();
+  await owner.getByText("Voici le projet tel qu'il était pour le devis").waitFor();
+  assert.equal(await owner.getByLabel(/^Murs \(m²\)/).count(), 0, 'the quote shows the design it was made for');
+  assert.equal(await make.count(), 0);
+
+  // The label of the tile carries its article, so a new reference does not break it.
+  await owner.goto(`http://localhost:${port}/showroom?onglet=carreaux`);
+  await customer.goto('about:blank');
+  await customer.goto(`${site}#q=${sign.code}&carreau=${sent.sku}&article=${sent.id + 1000}`);
+  await settled();
+  await customer.getByText('n’est plus disponible').waitFor();
+
   // The PC of the shop is off: customers keep the catalogue.
   await server.kill();
   await customer.goto(`${site}#q=${sign.code}`);
