@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import type { Product, Row, Settings } from './api.ts';
 import { listPrice } from './price.ts';
 import { codeKey } from '../../shared/codes.ts';
+import { Logo } from './logo.tsx';
 import { date, dateTime, dt, METHODS, qu } from './ui.tsx';
 
 function Shop({ shop }: { shop: Settings }) {
@@ -27,7 +28,7 @@ export function Invoice({ sale, shop, title }: { sale: Row; shop: Settings; titl
   // The number is given when the sale reaches the server, so the invoice carries that date.
   const issued = sale.recorded_at ?? sale.at;
   return <>
-    <div className="split"><div><Shop shop={shop} /></div><div style={{ textAlign: 'right' }}><div className="big">{title}</div><div>{sale.number}</div><div>{date(issued)}</div>{date(issued) !== date(sale.at) && <div>Vente du {date(sale.at)}</div>}</div></div>
+    <div className="split"><div><Logo /><Shop shop={shop} /></div><div style={{ textAlign: 'right' }}><div className="big">{title}</div><div>{sale.number}</div><div>{date(issued)}</div>{date(issued) !== date(sale.at) && <div>Vente du {date(sale.at)}</div>}</div></div>
     {sale.customer && <div style={{ margin: '20px 0 8px' }}><b>{sale.customer}</b>{sale.customer_address && <div>{sale.customer_address}</div>}{sale.customer_tax_id && <div>MF : {sale.customer_tax_id}</div>}{sale.project && <div>Chantier : {sale.project}</div>}</div>}
     <table><thead><tr><th>Désignation</th><th className="r">Quantité</th><th className="r">Prix TTC</th><th className="r">TVA</th><th className="r">Total TTC</th></tr></thead>
       <tbody>{sale.lines.map((l: Row, i: number) => <tr key={i}><td>{l.label}{l.sku && ` (${l.sku})`}</td><td className="r">{qu(l.qty, l.unit_name)}</td><td className="r">{dt(l.unit_price, false)}</td><td className="r">{l.vat_rate} %</td><td className="r">{dt(l.total, false)}</td></tr>)}</tbody></table>
@@ -42,7 +43,7 @@ export function Invoice({ sale, shop, title }: { sale: Row; shop: Settings; titl
 
 export function Statement({ customer, entries, shop }: { customer: Row; entries: Row[]; shop: Settings }) {
   return <>
-    <div className="split"><div><Shop shop={shop} /></div><div style={{ textAlign: 'right' }}><div className="big">Relevé de compte</div><div>{date(new Date().toISOString())}</div></div></div>
+    <div className="split"><div><Logo /><Shop shop={shop} /></div><div style={{ textAlign: 'right' }}><div className="big">Relevé de compte</div><div>{date(new Date().toISOString())}</div></div></div>
     <p style={{ margin: '18px 0' }}><b>{customer.name}</b></p>
     <table><thead><tr><th>Date</th><th>Opération</th><th className="r">Montant</th><th className="r">Solde</th></tr></thead><tbody>{[...entries].reverse().map(e => <tr key={e.id}><td>{date(e.at)}</td><td>{LEDGER[e.type]} {e.type !== 'correction' && e.ref}</td><td className="r">{dt(e.amount, false)}</td><td className="r">{dt(e.balance, false)}</td></tr>)}</tbody></table>
     <p className="split big"><span>Reste à payer</span><span>{dt(customer.balance)}</span></p>

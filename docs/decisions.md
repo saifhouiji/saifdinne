@@ -230,3 +230,13 @@ A quote stores a copy of the project it was made from. The customer may change t
 A label carries the number of the article beside its reference. A reference can change or be given to another article; the number cannot.
 
 An employee may still change the VAT rate and the content of a box, because deliveries need it. The change is saved at once and the administrator is told. *Revisit when* saif wants these changes to wait for approval: it would then be a permission.
+
+## 32. The logo of Société Houiji Frères is part of the program
+
+**Status:** asked by saif on 2026-12-26. The places and the details were chosen by Claude, to be confirmed by saif.
+
+The SHF logo is on the menu, the sign-in page, the icons, the Windows shortcut, the invoices, quotes and account statements, the showroom and its A4 sign. The sign is titled "Houiji Showroom" and ends with "© Houiji". Tickets keep the name only, to save paper.
+
+It is drawn in `web/src/logo.tsx` and in the same file of tile-showroom, and takes the colour of the text around it. The logo setting of the showroom stays, for the showroom and the sign only: empty now means the SHF logo, so nothing has to be uploaded or sent. Address, phone and tax number stay settings, because this repository is public.
+
+*Revisit when:* the program is given to another shop. The logo on the papers would then become a setting.

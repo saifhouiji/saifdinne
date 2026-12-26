@@ -4,8 +4,9 @@ import { renderSVG } from 'uqr';
 import type { OpenedProject, ShowroomConf, ShowroomOverview } from '../../../server/showroom.ts';
 import { piecesFor, piecesIn, countedIn, projectCode, ROLES, saleOf } from '../../../shared/showroom.ts';
 import { lineTotal, normalize } from '../../../shared/units.ts';
-import { post, touch, uid, useApi, useCustomers, type Settings } from '../api.ts';
+import { post, touch, uid, useApi, useCustomers } from '../api.ts';
 import { cards } from '../cards.ts';
+import { Logo } from '../logo.tsx';
 import { Invoice } from '../print.tsx';
 import { ScanButton } from '../scan.tsx';
 import { readLogo } from '../tile-photo.ts';
@@ -71,7 +72,7 @@ function Tiles({ url, m }: { url: string; m: Manage }) {
 }
 
 function Signs({ url, m }: { url: string; m: Manage }) {
-  const { print, settings, toast } = useSession();
+  const { print, toast } = useSession();
   const { run, busy } = useAction();
   const [adding, setAdding] = useState(false);
   const flip = (s: Sign) => { if (!s.active || confirm(`Désactiver « ${s.name} » ? Les clients entrés avec ce code ne verront plus le showroom.`)) run(() => post('/showroom/signs', { code: s.code, name: s.name, active: !s.active })); };
@@ -80,7 +81,7 @@ function Signs({ url, m }: { url: string; m: Manage }) {
     {!m.conf.open && <div className="notice warn">Le showroom est fermé : aucun code ne fonctionne. <Link to="/showroom?onglet=reglages">L'ouvrir</Link></div>}
     <section className="sheet scroll" ref={cards}><header><h2>Affiches</h2><button className="primary" onClick={() => setAdding(true)}>Nouvelle affiche</button></header>
       {m.signs.length ? <table><tbody>{m.signs.map(s => <tr key={s.code}><td>{url && s.active && <img className="tile-thumb" src={qr(`${url}#q=${s.code}`)} alt={`Code de l'affiche ${s.name}`} />}</td><td>{s.name}<span className="sub">Code {s.code}, créée le {dateTime(s.at)}</span></td><td>{s.active ? <Badge tone="good">Active</Badge> : <Badge>Désactivée</Badge>}</td>
-        <td className="r"><button disabled={!url || !s.active} onClick={() => print(<Poster url={`${url}#q=${s.code}`} settings={settings} logo={m.conf.logo} />, 'a4')}>Imprimer en A4</button> <button disabled={busy} className={s.active ? 'danger' : ''} onClick={() => flip(s)}>{s.active ? 'Désactiver' : 'Réactiver'}</button></td></tr>)}</tbody></table>
+        <td className="r"><button disabled={!url || !s.active} onClick={() => print(<Poster url={`${url}#q=${s.code}`} logo={m.conf.logo} />, 'a4')}>Imprimer en A4</button> <button disabled={busy} className={s.active ? 'danger' : ''} onClick={() => flip(s)}>{s.active ? 'Désactiver' : 'Réactiver'}</button></td></tr>)}</tbody></table>
         : <Empty title="Aucune affiche">Les clients entrent en scannant une affiche. Créez-en une pour chaque endroit du magasin.</Empty>}</section>
     <p className="sub">Un code imprimé peut être photographié et utilisé hors du magasin. Si cela arrive, désactivez l'affiche et imprimez-en une autre.</p>
     {adding && <NewSign onClose={() => setAdding(false)} onSave={async name => { await post('/showroom/signs', { name, active: true }); toast('Affiche créée'); setAdding(false); }} />}</>;
@@ -89,9 +90,9 @@ function NewSign({ onClose, onSave }: { onClose: () => void; onSave: (name: stri
   const [name, setName] = useState('');
   return <FormModal title="Nouvelle affiche" action="Créer" disabled={!name.trim()} onClose={onClose} onSubmit={() => onSave(name)}><Field wide label="Où sera-t-elle ?" hint="Pour la reconnaître dans la liste, par exemple « Entrée »"><input autoFocus value={name} onChange={e => setName(e.target.value)} /></Field></FormModal>;
 }
-function Poster({ url, settings, logo }: { url: string; settings: Settings; logo: string }): ReactNode {
-  return <div className="poster">{logo && <img className="logo" src={logo} alt="" />}<p className="shop">{settings.shopName}</p><h1>Essayez votre carrelage chez vous</h1><img className="code" src={qr(url)} alt="" />
-    <ol><li>Scannez le code avec l'appareil photo.</li><li>Choisissez une pièce, puis vos carreaux.</li><li>Montrez votre choix au vendeur.</li></ol><p className="free">Gratuit, sans compte et sans application</p></div>;
+function Poster({ url, logo }: { url: string; logo: string }): ReactNode {
+  return <div className="poster">{logo ? <img className="logo" src={logo} alt="" /> : <Logo />}<div><h1>Houiji Showroom</h1><p className="what">Essayez votre carrelage chez vous</p></div><img className="code" src={qr(url)} alt="" />
+    <ol><li>Scannez le code avec l'appareil photo.</li><li>Choisissez une pièce, puis vos carreaux.</li><li>Montrez votre choix au vendeur.</li></ol><p className="free">Gratuit, sans compte et sans application</p><p className="copyright">© Houiji</p></div>;
 }
 
 function Site({ url, m }: { url: string; m: Manage }) {
@@ -115,7 +116,7 @@ function Site({ url, m }: { url: string; m: Manage }) {
       <p className="sub wide" style={{ margin: 0 }}>Le client montre un code avec ses carreaux et ses surfaces. Le vendeur le scanne pour préparer un devis.</p>
       <Field label="Durée d'une visite (heures)" hint="Ensuite, le client scanne de nouveau l'affiche"><input className="num" type="number" min={1} max={720} value={f.hours} onChange={e => set({ hours: Number(e.target.value) })} /></Field>
       <Field label="WhatsApp du vendeur" hint="Vide = le client choisit à qui envoyer"><input inputMode="tel" value={f.whatsapp} onChange={e => set({ whatsapp: e.target.value })} /></Field>
-      <div className="field wide"><span>Logo</span><div className="actions">{f.logo && <img src={f.logo} alt="Logo du magasin" style={{ height: 48, maxWidth: 160, objectFit: 'contain' }} />}<label className="button file">Choisir un logo<input type="file" accept="image/*" onChange={e => pick(e.target.files?.[0])} /></label>{f.logo && <button type="button" onClick={() => set({ logo: '' })}>Retirer</button>}</div></div>
+      <div className="field wide"><span>Logo</span><div className="actions">{f.logo ? <img src={f.logo} alt="Logo choisi" style={{ height: 48, maxWidth: 160, objectFit: 'contain' }} /> : <span style={{ height: 48 }}><Logo className="logo-now" /></span>}<label className="button file">Choisir un autre logo<input type="file" accept="image/*" onChange={e => pick(e.target.files?.[0])} /></label>{f.logo && <button type="button" onClick={() => set({ logo: '' })}>Remettre le logo SHF</button>}</div></div>
     </div></section></div>
     <div className="actions save"><button className="primary" disabled={busy}>Enregistrer</button></div></form>;
 }

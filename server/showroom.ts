@@ -19,7 +19,7 @@ export interface ShowroomConf {
   /** Customers can leave their choice with the shop, and sellers open it to make a quote. */
   projects: boolean;
   whatsapp: string;
-  /** A small picture written as a data address, or empty. */
+  /** A small picture written as a data address. Empty means the logo of Société Houiji Frères, which both programs hold. */
   logo: string;
 }
 /** Prices, stock and projects stay off until the owner chooses them. */
