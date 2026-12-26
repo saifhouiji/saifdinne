@@ -50,6 +50,8 @@ const Project = z.object({
   })).min(1).max(12),
 });
 type Project = z.infer<typeof Project>;
+/** What a quote depends on. The picture and the date change each time the customer shows the code again. */
+const sameDesign = (a: Project, b: Project) => { const [x, y] = [a, b].map(p => JSON.stringify(p.rooms.map(r => [r.name, r.design, r.fittings, r.surfaces]))); return x === y; };
 
 /* ---- The article's own page ---- */
 
@@ -128,9 +130,13 @@ export function catalogue(db: Db) {
   const tiles = rows.flatMap(r => {
     const counted = countedIn(r.base_unit);
     if (!counted) { problems.push({ id: r.product_id, name: r.name, error: `Unité de base « ${r.base_unit} » : un carreau se compte en m² ou en pièce.` }); return []; }
+    // How the counter will sell it, so that the phone announces the same boxes and the same total.
+    const units = db.all<{ id: number; name: string; factor: number; price: number | null }>('SELECT id, name, factor, price FROM product_units WHERE product_id = ? AND active = 1 ORDER BY factor', r.product_id);
+    const { unitId, unit, perUnit } = saleOf(1, { width: r.width, height: r.height, baseUnit: r.base_unit, units })!, own = units.find(u => u.id === unitId)?.price;
+    const each = unitOf({ db } as Ctx, r.product_id, unitId).price, perM2 = own != null && perUnit ? pricePerM2(own / perUnit, 'piece', r as ShowroomArticle) : pricePerM2(r.price, counted, r as ShowroomArticle);
     return [{
       id: String(r.product_id), ref: r.sku, name: r.name, w: r.width / 10, h: r.height / 10, use: r.use, finish: r.finish, motif: r.motif, image: r.photo as string,
-      price: conf.showPrices && r.price ? pricePerM2(r.price, counted, r as ShowroomArticle) / 1000 : null, ...(conf.showStock ? { available: r.qty > 0 } : {}),
+      price: conf.showPrices && perM2 ? perM2 / 1000 : null, pack: { unit, pieces: perUnit ?? (counted === 'piece' ? 1 : null), price: conf.showPrices && each ? each / 1000 : null }, ...(conf.showStock ? { available: r.qty > 0 } : {}),
       ...(r.with_parent ? { of: String(r.parent_id), role: r.role } : {}),
     }];
   });
@@ -206,8 +212,8 @@ export class Showroom {
     const { db } = ctx, owner = can(ctx, 'showroom.write');
     if (!owner) need(ctx, 'sales.sell');
     const at = site(db);
-    const projects = at.conf.projects && can(ctx, 'sales.sell') ? db.all<{ code: string; at: string; openedAt: string; project: string; user: string; quote: string | null; sale: string | null }>(`SELECT p.code, p.at, p.opened_at AS openedAt, p.project, u.name AS user, d.number AS quote, s.number AS sale FROM showroom_projects p JOIN users u ON u.id = p.user_id
-      LEFT JOIN drafts d ON d.id = p.draft_id LEFT JOIN sales s ON s.id = d.sale_id ORDER BY p.opened_at DESC LIMIT 50`).map(({ project, ...p }) => ({ ...p, rooms: (JSON.parse(project) as Project).rooms.map(r => r.name) })) : [];
+    const projects = at.conf.projects && can(ctx, 'sales.sell') ? db.all<{ quoted: string | null; code: string; at: string; openedAt: string; project: string; user: string; quote: string | null; sale: string | null }>(`SELECT p.code, p.at, p.opened_at AS openedAt, p.project, q.project AS quoted, u.name AS user, d.number AS quote, s.number AS sale FROM showroom_projects p JOIN users u ON u.id = p.user_id
+      LEFT JOIN drafts d ON d.id = p.draft_id LEFT JOIN showroom_quotes q ON q.draft_id = d.id LEFT JOIN sales s ON s.id = d.sale_id ORDER BY p.opened_at DESC LIMIT 50`).map(({ project, quoted, ...p }) => { const now = JSON.parse(project) as Project; return { ...p, rooms: now.rooms.map(r => r.name), /** The last quote was made before the customer changed the project. */ changed: !!quoted && !sameDesign(now, JSON.parse(quoted)) }; }) : [];
     if (!owner) return { url: at.url, projects };
     const { sent, problems } = catalogue(db), names = new Map(sent.tiles.map(t => [t.id, t.name]));
     return {
@@ -265,11 +271,12 @@ export class Showroom {
     return { ok: true };
   }
 
-  /** The customer's project. Fetched again at each opening, because the customer may have changed it; without internet, the last copy is used. */
-  async openProject(ctx: Ctx, typed: string) {
+  /** The customer's project. Fetched again at each opening, because the customer may have changed it; without internet, the last copy is used. With the number of a quote, the project as it was quoted. */
+  async openProject(ctx: Ctx, typed: string, quote = '') {
     need(ctx, 'sales.sell');
     needProjects(ctx.db);
     const code = projectCode(typed) ?? fail("Ce n'est pas un code de projet. Il commence par PRJ.");
+    if (quote) return this.project(ctx, code!, '', quote);
     let away = '';
     try {
       const read = Project.safeParse(await this.call(`projects/${code}`));
@@ -284,9 +291,17 @@ export class Showroom {
     return this.project(ctx, code!, away);
   }
 
-  private project(ctx: Ctx, code: string, away: string) {
-    const { db } = ctx, row = db.get(`SELECT p.*, d.number AS quote, d.closed, s.number AS sale FROM showroom_projects p LEFT JOIN drafts d ON d.id = p.draft_id LEFT JOIN sales s ON s.id = d.sale_id WHERE p.code = ?`, code)!;
-    const { rooms } = JSON.parse(row.project) as Project, { url } = site(db);
+  /** The quotes made from a project, the latest first, each with the design it was made for. */
+  private quotes(db: Db, code: string) {
+    return db.all(`SELECT d.id, d.number, d.at, d.total, d.closed, s.number AS sale, q.project FROM showroom_quotes q JOIN drafts d ON d.id = q.draft_id LEFT JOIN sales s ON s.id = d.sale_id WHERE q.code = ? ORDER BY d.id DESC`, code)
+      .map(q => ({ id: q.id as number, number: q.number as string, at: q.at as string, total: q.total as number, open: !q.closed, sale: q.sale as string | null, project: JSON.parse(q.project) as Project }));
+  }
+
+  private project(ctx: Ctx, code: string, away: string, number = '') {
+    const { db } = ctx, row = db.get('SELECT at, project FROM showroom_projects WHERE code = ?', code) ?? fail('Projet introuvable.', 'not_found', 404), quotes = this.quotes(db, code);
+    const version = number ? quotes.find(q => q.number === number) ?? fail('Devis introuvable.', 'not_found', 404) : null;
+    const shown = version?.project ?? JSON.parse(row!.project) as Project, { rooms } = shown, { url } = site(db);
+    const own = version ?? quotes.find(q => sameDesign(q.project, shown));
     const entry = db.get('SELECT code FROM showroom_signs WHERE active = 1 ORDER BY created_at')?.code as string | undefined;
     const ids = [...new Set(rooms.flatMap(r => r.surfaces.flatMap(s => s.lines.map(l => l.article))))];
     const articles = ids.flatMap(id => {
@@ -298,17 +313,20 @@ export class Showroom {
       const unit = saleOf(1, { ...p, units } as never)?.unitId ?? null, { price, proPrice } = unitOf(ctx, id, unit);
       return [{ id, name: p.name as string, sku: p.sku as string, baseUnit: p.baseUnit as string, width: p.width as number, height: p.height as number, photo: p.photo as string | null, stock: p.qty as number, units, price, proPrice }];
     });
-    return { code, at: row.at as string, away, quote: row.quote as string | null, quoteOpen: !!row.quote && !row.closed, sale: row.sale as string | null, link: url && entry ? `${url}#q=${entry}&` : '',
+    return { code, at: shown.at, away, /** The quote whose design is on the screen, asked for by its number. */ version: version?.number ?? null,
+      /** The quote of exactly this design. */ quote: own?.number ?? null, quoteTotal: own?.total ?? 0, quoteOpen: !!own?.open, sale: own?.sale ?? null,
+      /** Quotes of the same code for another design. */ others: quotes.filter(q => q !== own && (q.open || q.sale)).map(q => ({ number: q.number, total: q.total, open: q.open, sale: q.sale, rooms: q.project.rooms.map(r => r.name) })),
+      link: url && entry ? `${url}#q=${entry}&` : '',
       rooms, articles, missing: ids.filter(id => !articles.some(a => a.id === id)).length };
   }
 
   /** An ordinary quote, with today's prices. Stock and accounts change only if it is sold later, at the counter. */
-  quote(ctx: Ctx, code: string, input: { id: string; customerId: number | null; lines: { productId: number; unitId: number | null; qty: number }[] }) {
+  quote(ctx: Ctx, code: string, input: { id: string; /** The date of the project on the seller's screen. */ at: string; customerId: number | null; lines: { productId: number; unitId: number | null; qty: number }[] }) {
     need(ctx, 'sales.sell');
     const { db } = ctx;
     needProjects(db);
     return db.tx(() => {
-      const project = db.get('SELECT p.draft_id, d.closed FROM showroom_projects p LEFT JOIN drafts d ON d.id = p.draft_id WHERE p.code = ?', code) ?? fail('Projet introuvable.', 'not_found', 404);
+      const row = db.get('SELECT project FROM showroom_projects WHERE code = ?', code) ?? fail('Projet introuvable.', 'not_found', 404), project = JSON.parse(row!.project) as Project;
       const customer = input.customerId ? db.get('SELECT kind FROM customers WHERE id = ? AND active = 1', input.customerId) ?? fail('Client introuvable.', 'not_found', 404) : null;
       const lines = input.lines.map((l, i) => {
         const u = unitOf(ctx, l.productId, l.unitId), price = customer?.kind === 'pro' && u.proPrice != null ? u.proPrice : u.price;
@@ -319,9 +337,13 @@ export class Showroom {
       const total = lines.reduce((a, l) => a + l.total, 0);
       // A second click must find the first quote, not replace it.
       const again = db.get(`SELECT 1 FROM operations WHERE id = ? AND kind = 'draft'`, input.id);
-      const { id, number } = saveDraft(ctx, { id: input.id, kind: 'quote', customerId: input.customerId, total, cart: lines.map(l => l.cart), replaces: !again && project!.draft_id && !project!.closed ? project!.draft_id : null });
+      // A quote belongs to the design the seller had on the screen, and replaces only a quote of that same design.
+      if (!again && project.at !== input.at) fail('Le client a changé son projet depuis. Rouvrez-le avant de faire le devis.', 'project_changed', 409);
+      const replaces = again ? null : this.quotes(db, code).find(q => q.open && sameDesign(q.project, project))?.id ?? null;
+      const { id, number } = saveDraft(ctx, { id: input.id, kind: 'quote', customerId: input.customerId, total, cart: lines.map(l => l.cart), replaces });
       if (!again) {
         db.run('UPDATE showroom_projects SET draft_id = ? WHERE code = ?', id, code);
+        db.run('INSERT INTO showroom_quotes VALUES (?,?,?)', id, code, row!.project);
         audit(ctx, 'quote', 'showroom_project', code, { number, total: formatMoney(total) });
       }
       return { number, total, lines: lines.map(l => l.paper) };

@@ -41,6 +41,7 @@ function describe(r: any) {
   if (r.entity === 'receipt') return `Réception sans commande : ${x.number}, ${dt(x.total)}`;
   if (r.entity === 'document') return <Link to={`/achats/documents/${r.entity_id}`}>Document {x.number} : {x.flags?.join(' ')}</Link>;
   if (r.entity === 'payment') return `Paiement impayé : ${dt(x.amount)}`;
+  if (r.entity === 'product') return <Link to={`/articles/${r.entity_id}`}>{x.name} : {x.flags?.join(' ')}</Link>;
   if (x.flags) return `${x.name} : ${x.flags.join(' ')}`;
   return `${ACTIONS[r.action] ?? r.action}`;
 }

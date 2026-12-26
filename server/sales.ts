@@ -218,7 +218,7 @@ export function saveDraft(ctx: Ctx, input: { id: string; kind: 'quote' | 'hold';
 }
 export function listDrafts(ctx: Ctx) {
   need(ctx, 'sales.sell');
-  return ctx.db.all(`SELECT d.*, c.name AS customer, u.name AS user FROM drafts d LEFT JOIN customers c ON c.id = d.customer_id JOIN users u ON u.id = d.user_id WHERE d.closed = 0 ORDER BY d.id DESC LIMIT 100`)
+  return ctx.db.all(`SELECT d.*, c.name AS customer, u.name AS user, q.code AS showroom FROM drafts d LEFT JOIN showroom_quotes q ON q.draft_id = d.id LEFT JOIN customers c ON c.id = d.customer_id JOIN users u ON u.id = d.user_id WHERE d.closed = 0 ORDER BY d.id DESC LIMIT 100`)
     .map(d => ({ ...d, cart: JSON.parse(d.cart) }));
 }
 export function closeDraft(ctx: Ctx, id: number) {

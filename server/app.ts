@@ -134,8 +134,8 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
   post('/showroom/signs', z.object({ code: z.string().regex(/^[A-Z2-9]{8}$/).optional(), name, active: z.boolean() }), (ctx, b) => showroom.saveSign(ctx, b));
   post('/showroom/key', none, ctx => showroom.newKey(ctx));
   post('/showroom/send', none, ctx => showroom.sendNow(ctx));
-  get('/showroom/projects/:code', (ctx, r) => showroom.openProject(ctx, String(r.params.code)));
-  post('/showroom/projects/:code/quote', z.object({ id: opId, customerId: id.nullable(), lines: z.array(z.object({ productId: id, unitId: id.nullable(), qty })).min(1).max(100) }), (ctx, b, p) => showroom.quote(ctx, String(p.code), b));
+  get('/showroom/projects/:code', (ctx, r) => showroom.openProject(ctx, String(r.params.code), String(r.query.devis ?? '')));
+  post('/showroom/projects/:code/quote', z.object({ id: opId, at: z.string().max(40), customerId: id.nullable(), lines: z.array(z.object({ productId: id, unitId: id.nullable(), qty })).min(1).max(100) }), (ctx, b, p) => showroom.quote(ctx, String(p.code), b));
 
   /* Stock */
   get('/layout', ctx => stock.layout(ctx));

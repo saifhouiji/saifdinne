@@ -52,7 +52,7 @@ function Projects({ data }: { data: ShowroomOverview }) {
         <button className="primary" disabled={!code.trim()}>Ouvrir</button></form></div></section>
     <section className="sheet scroll" ref={cards}><header><h2>Derniers projets ouverts</h2></header>{data.projects.length ? <table><tbody>{data.projects.map(p => <tr key={p.code} className="click" onClick={() => navigate(`/showroom/projets/${p.code}`)}>
       <td><Link to={`/showroom/projets/${p.code}`} onClick={e => e.stopPropagation()}>{p.code}</Link><span className="sub">{p.rooms.join(', ')}</span></td><td>{dateTime(p.openedAt)}<span className="sub">{p.user}</span></td>
-      <td className="r">{p.sale ? <Badge tone="good">Vendu, {p.sale}</Badge> : p.quote ? <Badge>Devis {p.quote}</Badge> : <Badge tone="warn">Sans devis</Badge>}</td></tr>)}</tbody></table> : <Empty title="Aucun projet pour l'instant">Les projets que vous scannez s'affichent ici.</Empty>}</section></>;
+      <td className="r">{p.sale ? <Badge tone="good">Vendu, {p.sale}</Badge> : p.quote ? p.changed ? <Badge tone="warn">Changé depuis le devis {p.quote}</Badge> : <Badge>Devis {p.quote}</Badge> : <Badge tone="warn">Sans devis</Badge>}</td></tr>)}</tbody></table> : <Empty title="Aucun projet pour l'instant">Les projets que vous scannez s'affichent ici.</Empty>}</section></>;
 }
 
 function Tiles({ url, m }: { url: string; m: Manage }) {
@@ -66,7 +66,7 @@ function Tiles({ url, m }: { url: string; m: Manage }) {
       {url && <button disabled={busy} onClick={() => run(() => post('/showroom/send', {}, 60_000))}>Envoyer maintenant</button>}</div></header>
       {m.tiles.length ? <table><tbody>{m.tiles.map(t => <tr key={t.id}><td style={{ width: 70 }}>{t.photo && <img className="tile-thumb" src={`/api/showroom/photos/${t.photo}`} alt="" loading="lazy" />}</td>
         <td><Link to={`/articles/${t.id}`}>{t.name}</Link><span className="sub">{t.sku} · {cm(t.width)} × {cm(t.height)} cm{t.role && ` · ${ROLES[t.role]}`}</span></td><td>{t.shown ? <Badge tone="good">Affiché</Badge> : <Badge>Retiré</Badge>}</td>
-        <td className="r">{t.shown && url && sign && !m.local && <button onClick={() => print(<div className="tag qr-tag"><img src={qr(`${url}#q=${sign.code}&carreau=${encodeURIComponent(t.sku)}`)} alt="" /><div><b>{t.name}</b><div>{t.sku}</div><div>{cm(t.width)} × {cm(t.height)} cm</div><div>Scannez pour le voir posé</div></div></div>, 'label')}>Étiquette</button>}</td></tr>)}</tbody></table>
+        <td className="r">{t.shown && url && sign && !m.local && <button onClick={() => print(<div className="tag qr-tag"><img src={qr(`${url}#q=${sign.code}&carreau=${encodeURIComponent(t.sku)}&article=${t.id}`)} alt="" /><div><b>{t.name}</b><div>{t.sku}</div><div>{cm(t.width)} × {cm(t.height)} cm</div><div>Scannez pour le voir posé</div></div></div>, 'label')}>Étiquette</button>}</td></tr>)}</tbody></table>
         : <Empty title="Aucun carreau dans le showroom">Ouvrez un article, puis cochez « Afficher dans le showroom ».</Empty>}</section></>;
 }
 
@@ -122,10 +122,11 @@ function Site({ url, m }: { url: string; m: Manage }) {
 
 export function ProjectPage() {
   const { code } = useParams();
-  const { data, error } = useApi<OpenedProject>(`/showroom/projects/${code}`);
+  const [params] = useSearchParams(), devis = params.get('devis');
+  const { data, error } = useApi<OpenedProject>(`/showroom/projects/${code}${devis ? `?devis=${encodeURIComponent(devis)}` : ''}`);
   if (!data) return <Page title="Projet du client"><Loading error={error} /></Page>;
   // A project that the customer changed starts again from their figures.
-  return <Opened key={data.code + data.at} p={data} />;
+  return <Opened key={`${data.code} ${data.version} ${data.at}`} p={data} />;
 }
 
 function Opened({ p }: { p: OpenedProject }) {
@@ -137,22 +138,27 @@ function Opened({ p }: { p: OpenedProject }) {
   /** Quantities typed by the seller, in the sale unit, instead of the calculated ones. */
   const [typed, setTyped] = useState<Record<number, number | null>>({});
   const [customerId, setCustomerId] = useState<number | null>(null);
+  /** What the seller agreed to leave out. Another omission asks again. */
+  const [agreed, setAgreed] = useState('');
   const customer = customers?.find(c => c.id === customerId) ?? null, byId = new Map(p.articles.map(a => [a.id, a]));
-  const count = (room: number, surface: number, l: OpenedProject['rooms'][number]['surfaces'][number]['lines'][number]) => { const a = byId.get(l.article), m2 = areas[room]![surface]; return a && m2 ? piecesFor(m2 / 1000, l.share, l.waste, a) : null; };
+  const count = (room: number, surface: number, l: OpenedProject['rooms'][number]['surfaces'][number]['lines'][number]) => { const a = byId.get(l.article), m2 = areas[room]![surface]; return a && m2 != null ? piecesFor(m2 / 1000, l.share, l.waste, a) : null; };
   const lines = p.articles.map(a => {
     const counts = p.rooms.flatMap((r, i) => r.surfaces.flatMap((s, j) => s.lines.filter(l => l.article === a.id).map(l => count(i, j, l))));
     const pieces = counts.reduce<number>((x, n) => x + (n ?? 0), 0), sale = saleOf(pieces, a), qty = a.id in typed ? typed[a.id]! : sale?.qty || null;
     const price = customer?.kind === 'pro' && a.proPrice != null ? a.proPrice : a.price, factor = a.units.find(u => u.id === sale?.unitId)?.factor ?? 1000;
     return { a, pieces, incomplete: counts.includes(null), sale, qty, price, short: Math.round(((qty ?? 0) * factor) / 1000) > a.stock };
   });
-  const sold = lines.filter(l => l.sale && l.qty), total = sold.reduce((x, l) => x + lineTotal(l.qty!, l.price), 0);
+  // An area of zero is an answer. An empty one, or a tile that cannot be counted, is not.
+  const left = [...lines.flatMap(l => (!l.sale ? [`${l.a.name} (unité à corriger)`] : l.a.id in typed ? (l.qty ? [] : [`${l.a.name} (quantité vide)`]) : l.incomplete ? [`${l.a.name} (surface manquante)`] : [])),
+    ...(p.missing ? [`${p.missing} article${p.missing > 1 ? 's' : ''} retiré${p.missing > 1 ? 's' : ''}`] : [])], partial = left.join(', '), ready = !left.length || agreed === partial;
+  const sold = lines.filter(l => l.sale && l.qty), retail = sold.reduce((x, l) => x + lineTotal(l.qty!, l.a.price), 0), total = sold.reduce((x, l) => x + lineTotal(l.qty!, l.price), 0);
   const area = (i: number, j: number, v: number | null) => {
     setAreas(all => all.map((r, x) => (x === i ? r.map((s, y) => (y === j ? v : s)) : r)));
     const touched = p.rooms[i]!.surfaces[j]!.lines.map(l => l.article);
     setTyped(t => Object.fromEntries(Object.entries(t).filter(([id]) => !touched.includes(Number(id)))));
   };
-  const quote = () => run(async () => {
-    const q = await post<{ number: string; total: number; lines: Record<string, unknown>[] }>(`/showroom/projects/${p.code}/quote`, { id: uid(), customerId, lines: sold.map(l => ({ productId: l.a.id, unitId: l.sale!.unitId, qty: l.qty })) });
+  const quote = () => (!p.quoteOpen || confirm(`Remplacer le devis ${p.quote} de ${dt(p.quoteTotal)} par un devis de ${dt(total)} ?`)) && run(async () => {
+    const q = await post<{ number: string; total: number; lines: Record<string, unknown>[] }>(`/showroom/projects/${p.code}/quote`, { id: uid(), at: p.at, customerId, lines: sold.map(l => ({ productId: l.a.id, unitId: l.sale!.unitId, qty: l.qty })) });
     toast(`Devis ${q.number} enregistré`);
     if (!touch) await print(<Invoice title="Devis" shop={settings} sale={{ number: q.number, at: new Date().toISOString(), customer: customer?.name, customer_address: customer?.address, customer_tax_id: customer?.taxId, lines: q.lines, vat: [], total: q.total, stamp: 0, credit: 0 }} />, 'a4');
   });
@@ -160,21 +166,24 @@ function Opened({ p }: { p: OpenedProject }) {
   return <Page title={`Projet ${p.code}`} actions={<Link className="button" to="/showroom">Tous les projets</Link>}>
     {p.away && <div className="notice warn">{p.away} Voici la copie du {dateTime(p.at)}.</div>}
     {p.missing > 0 && <div className="notice bad">{p.missing} article{p.missing > 1 ? 's' : ''} de ce projet n'existe{p.missing > 1 ? 'nt' : ''} plus. Demandez au client de choisir un autre carreau.</div>}
+    {p.version && <div className="notice">Voici le projet tel qu'il était pour le devis {p.version}. <Link to={`/showroom/projets/${p.code}`}>Voir le projet actuel</Link></div>}
+    {!p.version && p.others.map(q => <div key={q.number} className="notice warn">{q.sale ? `Vente ${q.sale}` : `Devis ${q.number}`} de {dt(q.total)} : le client a changé son projet depuis ({q.rooms.join(', ')}). <Link to={`/showroom/projets/${p.code}?devis=${q.number}`}>Voir ce qui a été chiffré</Link>{q.open && ' Un nouveau devis ne le remplace pas.'}</div>)}
     {p.sale ? <div className="notice good">Ce projet a été vendu : {p.sale}.</div> : p.quoteOpen && <div className="notice good">Devis {p.quote} enregistré. Il se transforme en vente dans <Link to="/ventes">Ventes, Devis</Link>.</div>}
     {p.rooms.map((r, i) => <section className="sheet" key={i}><header><h2>{r.name}</h2>{p.link && <a href={p.link + r.design} target="_blank" rel="noreferrer">Voir en 3D</a>}</header><div className="body project-room">
       {r.picture && <img src={r.picture} alt={`Choix du client : ${r.name}`} />}
-      <div>{r.surfaces.map((s, j) => <div className="surface" key={j}><Field label={`${s.name} (m²)`} hint={s.m2 == null ? 'Le client n\'a pas donné la surface' : undefined}><Num allowZero={false} value={areas[i]![j]!} onChange={v => area(i, j, v)} /></Field>
-        <ul>{s.lines.map(l => { const a = byId.get(l.article), n = count(i, j, l); return <li key={l.article}>{a?.photo && <img className="tile-thumb" src={`/api/showroom/photos/${a.photo}`} alt="" />}<span><b>{a?.name ?? 'Article retiré'}</b><span className="sub">{a && `${a.sku} · ${cm(a.width)} × ${cm(a.height)} cm`}{n != null && ` · ${qu(n * 1000, 'pièce')}, dont ${Math.round(l.waste * 100)} % pour les coupes`}</span></span></li>; })}</ul></div>)}
+      <div>{r.surfaces.map((s, j) => <div className="surface" key={j}><Field label={`${s.name} (m²)`} hint={s.m2 == null ? 'Le client n\'a pas donné la surface' : undefined}><Num label={`${s.name} (m²), ${r.name}`} readOnly={!!p.version} value={areas[i]![j]!} onChange={v => area(i, j, v)} /></Field>
+        <ul>{s.lines.map(l => { const a = byId.get(l.article), n = count(i, j, l); return <li key={l.article}>{a?.photo && <img className="tile-thumb" src={`/api/showroom/photos/${a.photo}`} alt="" />}<span><b>{a?.name ?? 'Article retiré'}</b><span className="sub">{a && `${a.sku} · ${cm(a.width)} × ${cm(a.height)} cm`}{n != null && n > 0 && ` · ${qu(n * 1000, 'pièce')}, dont ${Math.round(l.waste * 100)} % pour les coupes`}</span></span></li>; })}</ul></div>)}
         {r.fittings.length > 0 && <p className="sub">Couleurs choisies, hors vente : {r.fittings.join(', ')}</p>}</div></div></section>)}
     <section className="sheet scroll" ref={cards}><header><h2>À vendre</h2></header>{lines.length ? <table><thead><tr><th>Article</th><th className="r">Pièces</th><th className="r">Quantité</th><th className="r">Prix TTC</th><th className="r key">Total</th></tr></thead><tbody>{lines.map(l => { const counted = countedIn(l.a.baseUnit), box = l.a.units.find(u => u.id === l.sale?.unitId); return <tr key={l.a.id}>
       <td><Link to={`/articles/${l.a.id}`}>{l.a.name}</Link><span className="sub">{l.a.sku} · stock {qu(l.a.stock, l.a.baseUnit)}</span>{l.short && <span className="sub warn">Stock insuffisant</span>}{l.incomplete && <span className="sub warn">Il manque une surface</span>}</td>
       <td className="r">{l.pieces ? qt(l.pieces * 1000) : '–'}</td>
-      <td className="r">{l.sale ? <><Num small allowZero={false} label={`Quantité de ${l.a.name}`} value={l.qty} onChange={v => setTyped({ ...typed, [l.a.id]: v })} /><span className="sub">{l.sale.unit}{box && counted ? ` de ${piecesIn(box.factor, counted, l.a)}` : ''}</span></> : <span className="warn">Unité à corriger</span>}</td>
+      <td className="r">{l.sale ? <><Num small allowZero={false} readOnly={!!p.version} label={`Quantité de ${l.a.name}`} value={l.qty} onChange={v => setTyped({ ...typed, [l.a.id]: v })} /><span className="sub">{l.sale.unit}{box && counted ? ` de ${piecesIn(box.factor, counted, l.a)}` : ''}</span></> : <span className="warn">Unité à corriger</span>}</td>
       <td className="r">{l.price ? dt(l.price) : <Badge tone="warn">À définir</Badge>}</td><td className="r">{dt(lineTotal(l.qty ?? 0, l.price))}</td></tr>; })}</tbody></table> : <Empty title="Aucun carreau à vendre" />}
       <div className="body"><div className="split"><div style={{ flex: 1, maxWidth: 420 }}>{customer ? <><b>{customer.name}</b> <button className="link" onClick={() => setCustomerId(null)}>Retirer</button></>
         : <Picker label="Client du devis" placeholder="Client de passage. Chercher un client" items={s => (customers ?? []).filter(c => c.active && normalize(`${c.name} ${c.phone}`).includes(normalize(s))).slice(0, 20)} onPick={c => setCustomerId(c.id)} render={c => <><b>{c.name}</b><span className="sub">{c.phone}</span></>} />}</div>
-        <div className="r"><span className="sub">Total TTC</span> <b style={{ fontSize: 21 }}>{dt(total)}</b></div></div>
-        <div className="actions" style={{ marginTop: 16 }}><button className="primary" disabled={busy || !sold.length || sold.some(l => !l.price)} onClick={quote}>{p.quoteOpen ? `Remplacer le devis ${p.quote}` : 'Créer le devis'}</button><button disabled={!sold.length} onClick={counter}>Ouvrir au comptoir</button></div>
+        <div className="r"><span className="sub">{left.length ? 'Total partiel TTC' : 'Total TTC'}</span> <b style={{ fontSize: 21 }}>{dt(total)}</b>{retail > total && <span className="sub">Prix public {dt(retail)}, remise professionnelle {dt(retail - total)}</span>}</div></div>
+        {left.length > 0 && <div className="notice warn" style={{ marginTop: 14 }}>Non compté ({left.length}) : {partial}.{!p.version && <label className="check"><input type="checkbox" checked={ready} onChange={e => setAgreed(e.target.checked ? partial : '')} />Continuer sans</label>}</div>}
+        {!p.version && <div className="actions" style={{ marginTop: 16 }}><button className="primary" disabled={busy || !ready || !sold.length || sold.some(l => !l.price)} onClick={quote}>{p.quoteOpen ? `Remplacer le devis ${p.quote}` : 'Créer le devis'}</button><button disabled={!ready || !sold.length} onClick={counter}>Ouvrir au comptoir</button></div>}
         <p className="sub" style={{ marginTop: 10 }}>Le stock ne change qu'à la vente, au comptoir.</p></div></section>
   </Page>;
 }

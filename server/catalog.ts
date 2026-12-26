@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { codeKey, sameCodes } from '../shared/codes.ts';
-import { normalize, parseMilli } from '../shared/units.ts';
+import { formatQty, normalize, parseMilli } from '../shared/units.ts';
 import { audit, can, fail, need, now, settings, type Ctx, type Row } from './db.ts';
 import { move, place } from './stock.ts';
 
@@ -105,6 +105,13 @@ export function saveProduct(ctx: Ctx, input: ProductInput) {
     logPrice(ctx, id, 'price', old?.price ?? null, price);
     logPrice(ctx, id, 'pro_price', old?.pro_price ?? null, proPrice);
 
+    // VAT and the content of a box change what is charged and counted without touching a price, so the journal keeps both values.
+    const flags: string[] = [];
+    let sensitive = false;
+    const changed = (what: string, before: string, after: string) => { flags.push(`${what} : ${before} → ${after}.`); sensitive = true; };
+    if (old && old.vat_rate !== input.vatRate) changed('TVA', `${old.vat_rate} %`, `${input.vatRate} %`);
+    if (old && old.base_unit !== input.baseUnit) changed('Unité de base', old.base_unit, input.baseUnit);
+
     const existing = db.all('SELECT * FROM product_units WHERE product_id = ?', id);
     const keep = new Set<number>();
     for (const u of input.units) {
@@ -115,12 +122,17 @@ export function saveProduct(ctx: Ctx, input: ProductInput) {
       let uid: number;
       if (prev) {
         uid = prev.id;
+        if (prev.factor !== u.factor) changed(`Contenu de « ${u.name.trim()} »`, formatQty(prev.factor), `${formatQty(u.factor)} ${input.baseUnit}`);
         db.run('UPDATE product_units SET name=?, factor=?, price=?, pro_price=?, active=1 WHERE id=?', u.name.trim(), u.factor, up, upp, uid);
         logPrice(ctx, id, `price:${u.name}`, prev.price, up);
       } else uid = db.insert('INSERT INTO product_units (product_id, name, factor, price, pro_price) VALUES (?,?,?,?,?)', id, u.name.trim(), u.factor, up, upp);
+      if (old && !prev?.active) flags.push(`Unité ajoutée : « ${u.name.trim()} », ${formatQty(u.factor)} ${input.baseUnit}.`);
       keep.add(uid);
     }
-    for (const e of existing) if (!keep.has(e.id)) db.run('UPDATE product_units SET active = 0 WHERE id = ?', e.id);
+    for (const e of existing) if (!keep.has(e.id)) {
+      db.run('UPDATE product_units SET active = 0 WHERE id = ?', e.id);
+      if (e.active) flags.push(`Unité retirée : « ${e.name} », ${formatQty(e.factor)} ${input.baseUnit}.`);
+    }
 
     db.run('DELETE FROM barcodes WHERE product_id = ?', id);
     // The reference always means one base unit.
@@ -138,7 +150,8 @@ export function saveProduct(ctx: Ctx, input: ProductInput) {
       codes.add(key);
       db.run('INSERT INTO barcodes VALUES (?,?,?)', code, id, unitId);
     }
-    audit(ctx, old ? 'update' : 'create', 'product', id, { sku, name: input.name });
+    // Saved at once, because the counter may be waiting. The administrator sees it on the home page.
+    audit(ctx, old ? 'update' : 'create', 'product', id, { sku, name: input.name, ...(flags.length ? { flags } : {}) }, sensitive && !can(ctx, 'admin'));
     return { id, sku };
   });
 }
