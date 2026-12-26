@@ -235,7 +235,7 @@ An employee may still change the VAT rate and the content of a box, because deli
 
 **Status:** asked by saif on 2026-12-26. The places and the details were chosen by Claude, to be confirmed by saif.
 
-The SHF logo is on the menu, the sign-in page, the icons, the Windows shortcut, the invoices, quotes and account statements, the showroom and its A4 sign. The sign is titled "Houiji Showroom" and ends with "© Houiji". Tickets keep the name only, to save paper.
+The SHF logo is on the menu, the sign-in page, the icons, the Windows shortcut, the tickets, invoices, quotes and account statements, the showroom and its A4 sign. The sign is titled "Houiji Showroom" and ends with "© Houiji". On tickets it is 14 mm high, asked by saif the same day: smaller, the letters H and F blur on a thermal printer.
 
 It is drawn in `web/src/logo.tsx` and in the same file of tile-showroom, and takes the colour of the text around it. The logo setting of the showroom stays, for the showroom and the sign only: empty now means the SHF logo, so nothing has to be uploaded or sent. Address, phone and tax number stay settings, because this repository is public.
 

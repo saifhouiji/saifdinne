@@ -13,7 +13,7 @@ function Shop({ shop }: { shop: Settings }) {
 
 export function Ticket({ sale, shop }: { sale: Row; shop: Settings }) {
   return <>
-    <div className="center"><Shop shop={shop} /></div>
+    <div className="center"><Logo /><Shop shop={shop} /></div>
     <p className="split" style={{ marginTop: 8 }}><span>{sale.number}</span><span>{dateTime(sale.at)}</span></p>
     {sale.customer && <p>Client : {sale.customer}</p>}
     <table><tbody>{sale.lines.map((l: Row, i: number) => <tr key={i}><td>{l.label}<br />{qu(l.qty, l.unit_name)} × {dt(l.unit_price, false)}</td><td className="r">{dt(l.total, false)}</td></tr>)}</tbody></table>

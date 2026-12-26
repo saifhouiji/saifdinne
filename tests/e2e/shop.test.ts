@@ -133,7 +133,7 @@ test('a phone scans with its camera, and the PC prints the ticket and the invoic
   t.after(() => pc.context().close());
   await pc.addInitScript(() => {
     const papers: string[] = [];
-    Object.assign(window, { papers, print: () => { papers.push(document.querySelector('.paper')!.textContent!); window.dispatchEvent(new Event('afterprint')); } });
+    Object.assign(window, { papers, print: () => { const paper = document.querySelector('.paper')!; papers.push((paper.querySelector('svg.logo') ? '[SHF] ' : '') + paper.textContent!); window.dispatchEvent(new Event('afterprint')); } });
   });
   const papers = () => pc.evaluate(() => (window as unknown as { papers: string[] }).papers);
   await signIn(pc, `http://localhost:${port}/impression?papier=tickets`);
@@ -159,7 +159,7 @@ test('a phone scans with its camera, and the PC prints the ticket and the invoic
   await phone.getByRole('button', { name: 'Imprimer le ticket' }).tap();
   await phone.getByText("Ticket envoyé à l'imprimante").waitFor();
   await pc.getByText(/^Ticket T-/).waitFor();
-  assert.match((await papers())[0]!, /Quincaillerie Test.*Marteau.*18,500/s);
+  assert.match((await papers())[0]!, /^\[SHF\] Quincaillerie Test.*Marteau.*18,500/s);
   assert.equal((await papers()).length, 1);
 
   // An invoice waits for a page that prints invoices.
@@ -169,7 +169,7 @@ test('a phone scans with its camera, and the PC prints the ticket and the invoic
   await phone.getByText('En attente.').waitFor();
   await pc.goto(`http://localhost:${port}/impression?papier=factures`);
   await pc.getByText(/^Facture F-/).waitFor();
-  assert.match((await papers())[0]!, /Facture.*Client Test.*TVA 19 %.*37,000/s);
+  assert.match((await papers())[0]!, /^\[SHF\] .*Facture.*Client Test.*TVA 19 %.*37,000/s);
   assert.deepEqual(errors, []);
 });
 
