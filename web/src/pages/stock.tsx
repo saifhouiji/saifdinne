@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { post, uid, useApi, useProducts, type Product, type Row } from '../api.ts';
+import { cards } from '../cards.ts';
 import { Badge, dateTime, Empty, Field, FormModal, Loading, Loc, LocationPicker, Num, Page, ProductPicker, qt, qu, Tabs, useAction, useSession } from '../ui.tsx';
 
 export const REASONS: Record<string, string> = { damaged: 'Abîmé', missing: 'Manquant', own_use: 'Usage interne', found: 'Retrouvé (en plus)' };
@@ -63,7 +64,7 @@ function Adjustments({ list }: { list: Row[] }) {
   const { can, toast } = useSession();
   const { run, busy } = useAction();
   const decide = (id: number, approve: boolean) => run(async () => { await post(`/adjustments/${id}/decide`, { approve }); toast(approve ? 'Écart validé, stock corrigé' : 'Écart refusé'); });
-  return <div className="sheet scroll">{list.length ? <table><thead><tr><th>Article</th><th>Emplacement</th><th>Motif</th><th className="r">Quantité</th><th /></tr></thead><tbody>{list.map(a => <tr key={a.id}><td>{a.product}<span className="sub">{dateTime(a.at)}, {a.user}</span></td><td><Loc code={a.location} /></td><td>{REASONS[a.reason]}<span className="sub">{a.note}</span></td><td className={`r ${a.qty < 0 ? 'bad' : 'good'}`}>{a.qty > 0 && '+'}{qu(a.qty, a.base_unit)}</td>
+  return <div className="sheet scroll" ref={cards}>{list.length ? <table><thead><tr><th>Article</th><th>Emplacement</th><th>Motif</th><th className="r key">Quantité</th><th /></tr></thead><tbody>{list.map(a => <tr key={a.id}><td>{a.product}<span className="sub">{dateTime(a.at)}, {a.user}</span></td><td><Loc code={a.location} /></td><td>{REASONS[a.reason]}<span className="sub">{a.note}</span></td><td className={`r ${a.qty < 0 ? 'bad' : 'good'}`}>{a.qty > 0 && '+'}{qu(a.qty, a.base_unit)}</td>
     <td className="r">{a.status !== 'pending' ? <Badge tone={a.status === 'approved' ? 'good' : undefined}>{a.status === 'approved' ? 'Validé' : 'Refusé'}</Badge> : can('stock.approve') ? <><button disabled={busy} onClick={() => decide(a.id, false)}>Refuser</button> <button className="primary" disabled={busy} onClick={() => decide(a.id, true)}>Valider</button></> : <Badge tone="warn">En attente</Badge>}</td></tr>)}</tbody></table> : <Empty title="Aucun écart signalé" />}</div>;
 }
 
@@ -77,7 +78,7 @@ function Counts({ counts, products, locations }: { counts: Row[]; products: Prod
   const past = counts.filter(c => !active.includes(c));
   return <><div className="toolbar"><button className="primary" onClick={() => setStart(true)}>Compter un emplacement</button></div>
     {active.map(c => c.status === 'open' ? <Counting key={c.id} count={c} products={products} /> : <section className="sheet" key={c.id}><header><h2><Loc code={c.location} /> À valider</h2><span className="sub">{c.user}, {dateTime(c.at)}</span></header>
-      <div className="scroll"><table><thead><tr><th>Article</th>{can('stock.approve') && <th className="r">Attendu</th>}<th className="r">Compté</th>{can('stock.approve') && <th className="r">Écart</th>}</tr></thead><tbody>{c.lines.map((l: Row) => <tr key={l.product_id}><td>{l.product}</td>{can('stock.approve') && <td className="r">{qt(l.expected)}</td>}<td className="r">{qu(l.counted, l.base_unit)}</td>{can('stock.approve') && <td className={`r ${l.counted === l.expected ? '' : 'bad'}`}>{l.counted === l.expected ? 'Aucun' : `${l.counted > l.expected ? '+' : ''}${qt(l.counted - l.expected)}`}</td>}</tr>)}</tbody></table></div>
+      <div className="scroll" ref={cards}><table><thead><tr><th>Article</th>{can('stock.approve') && <th className="r">Attendu</th>}<th className="r">Compté</th>{can('stock.approve') && <th className="r key">Écart</th>}</tr></thead><tbody>{c.lines.map((l: Row) => <tr key={l.product_id}><td>{l.product}</td>{can('stock.approve') && <td className="r">{qt(l.expected)}</td>}<td className="r">{qu(l.counted, l.base_unit)}</td>{can('stock.approve') && <td className={`r ${l.counted === l.expected ? '' : 'bad'}`}>{l.counted === l.expected ? 'Aucun' : `${l.counted > l.expected ? '+' : ''}${qt(l.counted - l.expected)}`}</td>}</tr>)}</tbody></table></div>
       {can('stock.approve') && <div className="body actions"><button className="primary" disabled={busy} onClick={() => run(async () => { await post(`/counts/${c.id}/decide`, { approve: true }); toast('Inventaire validé, stock corrigé'); })}>Valider et corriger le stock</button><button disabled={busy} onClick={() => run(() => post(`/counts/${c.id}/decide`, { approve: false }))}>Refuser</button></div>}</section>)}
     {past.length > 0 && <section className="sheet"><header><h2>Derniers comptages</h2></header><table><tbody>{past.map(c => <tr key={c.id}><td><Loc code={c.location} /></td><td>{c.user}<span className="sub">{dateTime(c.at)}</span></td><td className="r">{c.lines.length} article{c.lines.length > 1 ? 's' : ''}</td><td className="r">{COUNT[c.status]}</td></tr>)}</tbody></table></section>}
     {!counts.length && <div className="sheet"><Empty title="Aucun inventaire en cours">Comptez un emplacement à la fois. Les ventes peuvent continuer pendant ce temps.</Empty></div>}

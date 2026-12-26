@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { renderSVG } from 'uqr';
 import { post, useApi, type Row } from '../api.ts';
+import { cards } from '../cards.ts';
 import { Badge, date, dateTime, Empty, Field, FormModal, Loading, LocationPicker, Num, Page, Tabs, useAction, useSession } from '../ui.tsx';
 
 export const ACTIONS: Record<string, string> = { create: 'Création', update: 'Modification', save: 'Enregistrement', import: 'Import', transfer: 'Déplacement', adjust: 'Écart signalé', approve: 'Validation', reject: 'Refus', approved: 'Approbation', cancelled: 'Annulation', receive: 'Réception', submit: 'Envoi pour accord', return: 'Retour', pay: 'Paiement fournisseur', payment: 'Paiement client', open: 'Ouverture', close: 'Fermeture', cleared: 'Paiement confirmé', bounced: 'Impayé', download: 'Téléchargement', confirm: 'Validation', dismiss: 'Suppression', correct: 'Correction', read: 'Lecture', publish: 'Publication', unpublish: 'Retrait', quote: 'Devis' };
@@ -84,6 +85,6 @@ function Journal() {
   const [before, setBefore] = useState<number[]>([]);
   const { data, error } = useApi<Row[]>(`/audit?before=${before.at(-1) ?? ''}`);
   if (!data) return <Loading error={error} />;
-  return <><div className="sheet scroll">{data.length ? <table><thead><tr><th>Date</th><th>Qui</th><th>Action</th><th>Détail</th></tr></thead><tbody>{data.map(a => { const x = JSON.parse(a.detail ?? '{}') ?? {}; return <tr key={a.id}><td className="nowrap">{dateTime(a.at)}</td><td>{a.user}</td><td>{ACTIONS[a.action] ?? a.action}, {ENTITIES[a.entity] ?? a.entity}{a.review === 1 && <> <Badge tone={a.reviewed_at ? undefined : 'warn'}>{a.reviewed_at ? 'Vérifié' : 'À vérifier'}</Badge></>}</td><td className="sub">{x.number ?? x.name ?? x.sku ?? x.code ?? ''} {x.flags?.join(' ')}</td></tr>; })}</tbody></table> : <Empty title="Aucune activité" />}</div>
+  return <><div className="sheet scroll" ref={cards}>{data.length ? <table><thead><tr><th>Date</th><th>Qui</th><th>Action</th><th>Détail</th></tr></thead><tbody>{data.map(a => { const x = JSON.parse(a.detail ?? '{}') ?? {}; return <tr key={a.id}><td className="nowrap">{dateTime(a.at)}</td><td>{a.user}</td><td>{ACTIONS[a.action] ?? a.action}, {ENTITIES[a.entity] ?? a.entity}{a.review === 1 && <> <Badge tone={a.reviewed_at ? undefined : 'warn'}>{a.reviewed_at ? 'Vérifié' : 'À vérifier'}</Badge></>}</td><td className="sub">{x.number ?? x.name ?? x.sku ?? x.code ?? ''} {x.flags?.join(' ')}</td></tr>; })}</tbody></table> : <Empty title="Aucune activité" />}</div>
     <div className="actions">{before.length > 0 && <button onClick={() => setBefore(before.slice(0, -1))}>Plus récent</button>}{data.length === 100 && <button onClick={() => setBefore([...before, data.at(-1)!.id])}>Plus ancien</button>}</div></>;
 }

@@ -144,6 +144,7 @@ export class Showroom {
   private db: Db;
   private running: Promise<void> | null = null;
   private again = false;
+  private forced = false;
   private timer: ReturnType<typeof setInterval> | undefined;
   private failedAt = 0;
 
@@ -170,9 +171,11 @@ export class Showroom {
 
   /** Sends the catalogue when it changed, and once an hour in any case, which repairs a site that lost its data. Never throws. */
   sync(force = false): Promise<void> {
+    // Asked while a sending is under way: that one goes round again, and does not forget that it was asked to send in any case.
+    if (force) this.forced = true;
     if (this.running) { this.again = true; return this.running; }
     return (this.running = (async () => {
-      do { this.again = false; await this.send(force); } while (this.again);
+      do { const all = this.forced; this.again = this.forced = false; await this.send(all); } while (this.again);
     })().finally(() => { this.running = null; }));
   }
 
@@ -231,6 +234,16 @@ export class Showroom {
       audit(ctx, 'update', 'showroom', null, { url, ...conf, logo: !!conf.logo });
     });
     void this.sync();
+    return { ok: true };
+  }
+
+  /** Makes another key when the old one may be known. The site refuses HouijiStore until it gets the new one; customers notice nothing. */
+  newKey(ctx: Ctx) {
+    need(ctx, 'showroom.write');
+    site(ctx.db);
+    ctx.db.run('UPDATE showroom SET key = ? WHERE id = 1', randomBytes(32).toString('base64url'));
+    audit(ctx, 'update', 'showroom', null, { key: true });
+    void this.sync(true);
     return { ok: true };
   }
 

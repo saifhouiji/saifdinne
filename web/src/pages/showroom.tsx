@@ -5,6 +5,7 @@ import type { OpenedProject, ShowroomConf, ShowroomOverview } from '../../../ser
 import { piecesFor, piecesIn, countedIn, projectCode, ROLES, saleOf } from '../../../shared/showroom.ts';
 import { lineTotal, normalize } from '../../../shared/units.ts';
 import { post, touch, uid, useApi, useCustomers, type Settings } from '../api.ts';
+import { cards } from '../cards.ts';
 import { Invoice } from '../print.tsx';
 import { ScanButton } from '../scan.tsx';
 import { readLogo } from '../tile-photo.ts';
@@ -49,7 +50,7 @@ function Projects({ data }: { data: ShowroomOverview }) {
         <input aria-label="Code du projet" placeholder="PRJ…" autoCapitalize="characters" autoComplete="off" autoFocus={!touch} value={code} onChange={e => setCode(e.target.value)} />
         <ScanButton label="Scanner le projet" onCode={text => (open(text) ? { ok: true, text, done: true } : { ok: false, text: "Ce n'est pas un code de projet." })} />
         <button className="primary" disabled={!code.trim()}>Ouvrir</button></form></div></section>
-    <section className="sheet scroll"><header><h2>Derniers projets ouverts</h2></header>{data.projects.length ? <table><tbody>{data.projects.map(p => <tr key={p.code} className="click" onClick={() => navigate(`/showroom/projets/${p.code}`)}>
+    <section className="sheet scroll" ref={cards}><header><h2>Derniers projets ouverts</h2></header>{data.projects.length ? <table><tbody>{data.projects.map(p => <tr key={p.code} className="click" onClick={() => navigate(`/showroom/projets/${p.code}`)}>
       <td><Link to={`/showroom/projets/${p.code}`} onClick={e => e.stopPropagation()}>{p.code}</Link><span className="sub">{p.rooms.join(', ')}</span></td><td>{dateTime(p.openedAt)}<span className="sub">{p.user}</span></td>
       <td className="r">{p.sale ? <Badge tone="good">Vendu, {p.sale}</Badge> : p.quote ? <Badge>Devis {p.quote}</Badge> : <Badge tone="warn">Sans devis</Badge>}</td></tr>)}</tbody></table> : <Empty title="Aucun projet pour l'instant">Les projets que vous scannez s'affichent ici.</Empty>}</section></>;
 }
@@ -60,7 +61,7 @@ function Tiles({ url, m }: { url: string; m: Manage }) {
   const shown = m.tiles.filter(t => t.shown), sign = m.signs.find(s => s.active);
   return <>
     {m.problems.map(p => <div key={p.id} className="notice bad">« <Link to={`/articles/${p.id}`}>{p.name}</Link> » n'est pas publié. {p.error}</div>)}
-    <section className="sheet scroll"><header><h2>{shown.length} carreau{shown.length > 1 ? 'x' : ''} dans le showroom</h2><div className="actions">
+    <section className="sheet scroll" ref={cards}><header><h2>{shown.length} carreau{shown.length > 1 ? 'x' : ''} dans le showroom</h2><div className="actions">
       <span className="sub">{!url ? '' : m.upToDate && m.sentAt ? `À jour depuis le ${dateTime(m.sentAt)}` : 'Envoi en cours'}</span>
       {url && <button disabled={busy} onClick={() => run(() => post('/showroom/send', {}, 60_000))}>Envoyer maintenant</button>}</div></header>
       {m.tiles.length ? <table><tbody>{m.tiles.map(t => <tr key={t.id}><td style={{ width: 70 }}>{t.photo && <img className="tile-thumb" src={`/api/showroom/photos/${t.photo}`} alt="" loading="lazy" />}</td>
@@ -77,7 +78,7 @@ function Signs({ url, m }: { url: string; m: Manage }) {
   return <>
     {m.local && <div className="notice warn">L'adresse {url} ne s'ouvre que dans le magasin ou sur ce poste. N'imprimez les affiches qu'une fois le showroom en ligne : le code contient l'adresse.</div>}
     {!m.conf.open && <div className="notice warn">Le showroom est fermé : aucun code ne fonctionne. <Link to="/showroom?onglet=reglages">L'ouvrir</Link></div>}
-    <section className="sheet scroll"><header><h2>Affiches</h2><button className="primary" onClick={() => setAdding(true)}>Nouvelle affiche</button></header>
+    <section className="sheet scroll" ref={cards}><header><h2>Affiches</h2><button className="primary" onClick={() => setAdding(true)}>Nouvelle affiche</button></header>
       {m.signs.length ? <table><tbody>{m.signs.map(s => <tr key={s.code}><td>{url && s.active && <img className="tile-thumb" src={qr(`${url}#q=${s.code}`)} alt={`Code de l'affiche ${s.name}`} />}</td><td>{s.name}<span className="sub">Code {s.code}, créée le {dateTime(s.at)}</span></td><td>{s.active ? <Badge tone="good">Active</Badge> : <Badge>Désactivée</Badge>}</td>
         <td className="r"><button disabled={!url || !s.active} onClick={() => print(<Poster url={`${url}#q=${s.code}`} settings={settings} logo={m.conf.logo} />, 'a4')}>Imprimer en A4</button> <button disabled={busy} className={s.active ? 'danger' : ''} onClick={() => flip(s)}>{s.active ? 'Désactiver' : 'Réactiver'}</button></td></tr>)}</tbody></table>
         : <Empty title="Aucune affiche">Les clients entrent en scannant une affiche. Créez-en une pour chaque endroit du magasin.</Empty>}</section>
@@ -102,7 +103,8 @@ function Site({ url, m }: { url: string; m: Manage }) {
   const pick = (file: File | undefined) => { if (file) run(async () => set({ logo: await readLogo(file) })); };
   return <form onSubmit={e => { e.preventDefault(); run(async () => { await post('/showroom', f, 30_000); reloadMe(); toast('Réglages du showroom enregistrés'); }); }}><div className="cols">
     <section className="sheet"><header><h2>Relier le showroom</h2>{url && !m.error && m.sentAt && <Badge tone="good">Relié</Badge>}</header><div className="body grid">
-      <div className="field wide"><span>1. Clé du showroom</span><div className="actions"><input readOnly aria-label="Clé du showroom" type={key ? 'text' : 'password'} value={m.key} style={{ flex: 1, minWidth: 0 }} onFocus={e => e.target.select()} /><button type="button" onClick={() => setKey(!key)}>{key ? 'Cacher' : 'Afficher'}</button></div>
+      <div className="field wide"><span>1. Clé du showroom</span><div className="actions"><input readOnly aria-label="Clé du showroom" type={key ? 'text' : 'password'} value={m.key} style={{ flex: 1, minWidth: 0 }} onFocus={e => e.target.select()} /><button type="button" onClick={() => setKey(!key)}>{key ? 'Cacher' : 'Afficher'}</button>
+          <button type="button" disabled={busy} onClick={() => { if (confirm("Faire une nouvelle clé ? L'ancienne ne servira plus : copiez la nouvelle dans RACKWELL_KEY, sur le showroom. En attendant, les clients gardent le dernier catalogue.")) run(async () => { await post('/showroom/key'); setKey(true); toast('Nouvelle clé prête'); }); }}>Changer la clé</button></div>
         <small>Copiez-la dans RACKWELL_KEY quand vous installez le showroom. Elle permet de modifier le catalogue : ne la donnez à personne.</small></div>
       <Field wide label="2. Adresse du showroom" hint="HouijiStore la vérifie avant de l'enregistrer. Vide = showroom non relié"><input inputMode="url" autoCapitalize="none" placeholder="https://" value={f.url} onChange={e => set({ url: e.target.value })} /></Field></div></section>
     <section className="sheet"><header><h2>Ce que voient les clients</h2></header><div className="body grid">
@@ -115,7 +117,7 @@ function Site({ url, m }: { url: string; m: Manage }) {
       <Field label="WhatsApp du vendeur" hint="Vide = le client choisit à qui envoyer"><input inputMode="tel" value={f.whatsapp} onChange={e => set({ whatsapp: e.target.value })} /></Field>
       <div className="field wide"><span>Logo</span><div className="actions">{f.logo && <img src={f.logo} alt="Logo du magasin" style={{ height: 48, maxWidth: 160, objectFit: 'contain' }} />}<label className="button file">Choisir un logo<input type="file" accept="image/*" onChange={e => pick(e.target.files?.[0])} /></label>{f.logo && <button type="button" onClick={() => set({ logo: '' })}>Retirer</button>}</div></div>
     </div></section></div>
-    <div className="actions" style={{ marginTop: 18 }}><button className="primary" disabled={busy}>Enregistrer</button></div></form>;
+    <div className="actions save"><button className="primary" disabled={busy}>Enregistrer</button></div></form>;
 }
 
 export function ProjectPage() {
@@ -164,7 +166,7 @@ function Opened({ p }: { p: OpenedProject }) {
       <div>{r.surfaces.map((s, j) => <div className="surface" key={j}><Field label={`${s.name} (m²)`} hint={s.m2 == null ? 'Le client n\'a pas donné la surface' : undefined}><Num allowZero={false} value={areas[i]![j]!} onChange={v => area(i, j, v)} /></Field>
         <ul>{s.lines.map(l => { const a = byId.get(l.article), n = count(i, j, l); return <li key={l.article}>{a?.photo && <img className="tile-thumb" src={`/api/showroom/photos/${a.photo}`} alt="" />}<span><b>{a?.name ?? 'Article retiré'}</b><span className="sub">{a && `${a.sku} · ${cm(a.width)} × ${cm(a.height)} cm`}{n != null && ` · ${qu(n * 1000, 'pièce')}, dont ${Math.round(l.waste * 100)} % pour les coupes`}</span></span></li>; })}</ul></div>)}
         {r.fittings.length > 0 && <p className="sub">Couleurs choisies, hors vente : {r.fittings.join(', ')}</p>}</div></div></section>)}
-    <section className="sheet scroll"><header><h2>À vendre</h2></header>{lines.length ? <table><thead><tr><th>Article</th><th className="r">Pièces</th><th className="r">Quantité</th><th className="r">Prix TTC</th><th className="r">Total</th></tr></thead><tbody>{lines.map(l => { const counted = countedIn(l.a.baseUnit), box = l.a.units.find(u => u.id === l.sale?.unitId); return <tr key={l.a.id}>
+    <section className="sheet scroll" ref={cards}><header><h2>À vendre</h2></header>{lines.length ? <table><thead><tr><th>Article</th><th className="r">Pièces</th><th className="r">Quantité</th><th className="r">Prix TTC</th><th className="r key">Total</th></tr></thead><tbody>{lines.map(l => { const counted = countedIn(l.a.baseUnit), box = l.a.units.find(u => u.id === l.sale?.unitId); return <tr key={l.a.id}>
       <td><Link to={`/articles/${l.a.id}`}>{l.a.name}</Link><span className="sub">{l.a.sku} · stock {qu(l.a.stock, l.a.baseUnit)}</span>{l.short && <span className="sub warn">Stock insuffisant</span>}{l.incomplete && <span className="sub warn">Il manque une surface</span>}</td>
       <td className="r">{l.pieces ? qt(l.pieces * 1000) : '–'}</td>
       <td className="r">{l.sale ? <><Num small allowZero={false} label={`Quantité de ${l.a.name}`} value={l.qty} onChange={v => setTyped({ ...typed, [l.a.id]: v })} /><span className="sub">{l.sale.unit}{box && counted ? ` de ${piecesIn(box.factor, counted, l.a)}` : ''}</span></> : <span className="warn">Unité à corriger</span>}</td>

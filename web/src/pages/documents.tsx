@@ -6,6 +6,7 @@ import type { DocumentDetail, DocumentRow } from '../../../server/documents.ts';
 import { actionsFor, checkTotals, costOf, emptyLine, lineProblem, receiptAmounts, resembling, type Action, type Box, type DocKind, type DocLine, type Draft, type Totals } from '../../../shared/documents.ts';
 import { lineTotal, normalize, toBase } from '../../../shared/units.ts';
 import { post, uid, useApi, useCustomers, useProducts, type Product, type Row } from '../api.ts';
+import { cards } from '../cards.ts';
 import { preparePhoto } from '../photo.ts';
 import { Badge, date, dt, Empty, Field, FormModal, Loading, LocationPicker, Num, Page, ProductPicker, qt, qu, useAction, useSession } from '../ui.tsx';
 import { SelectLine, Strip } from './invoice-strip.tsx';
@@ -87,7 +88,7 @@ export function DocumentList() {
       </select>
       <span className="sub">{matches.length} sur {data.length} documents récents</span>
     </div>
-    <div className="sheet scroll">{matches.length ? <table><thead><tr><th>Document</th><th>De</th><th>État</th><th className="r">Total TTC</th></tr></thead><tbody>{matches.map(d => <tr key={d.id}>
+    <div className="sheet scroll" ref={cards}>{matches.length ? <table><thead><tr><th>Document</th><th>De</th><th>État</th><th className="r key">Total TTC</th></tr></thead><tbody>{matches.map(d => <tr key={d.id}>
       <td><Link to={`/achats/documents/${d.id}`}>{d.kind ? KINDS[d.kind] : 'Document'} {d.number || `du ${date(d.at)}`}</Link><span className="sub">{date(d.at)}, {d.user}</span></td><td>{d.own ? 'Notre magasin' : d.supplier}</td>
       <td>{d.reading ? <Badge>Lecture en cours</Badge> : d.status === 'open' ? <Badge tone="warn">À vérifier</Badge> : d.approval === 'pending' ? <Badge tone="warn">En attente</Badge> : d.approval === 'rejected' ? <Badge tone="bad">Refusée</Badge> : <Badge tone="good">{DONE[d.result!.action]}{(d.receiptNumber || d.result!.number) && ` · ${d.receiptNumber || d.result!.number}`}</Badge>}</td><td className="r">{d.ttc != null && dt(d.ttc)}</td></tr>)}</tbody></table> : <Empty title="Aucun document">Posez la feuille à plat, cadrez-la en entier et évitez les reflets.</Empty>}</div></>;
 }

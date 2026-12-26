@@ -210,3 +210,11 @@ The program was first called Rackwell. Everything a person reads now says Houiji
 These keep the first name: the database file and its daily copies, the folders in `Program Files` and `ProgramData`, the Windows task, the `RACKWELL_…` variables, the sales waiting in each browser, and the calls to the showroom. Renaming them would show nothing new to anyone, and a mistake there could make a shop open on an empty database or lose a sale that was not sent yet.
 
 *Revisit when:* a new installation format is made for another reason.
+
+## 30. On a phone, a table becomes one card per row
+
+**Status:** decided by Claude on 2026-12-26, after looking at every screen on a phone.
+
+Tables scrolled sideways, so the last columns were off the screen: the total of a sale, the price of an article, the gap of a till, the button that prints a sign. Below 640 pixels, each row is now a card with the name and the amount on its first line. It is one style for all tables (`.cards` in `style.css`), and `web/src/cards.ts` copies each heading into its cells. A new table needs `ref={cards}`, and the class `key` on the heading of the amount that matters most.
+
+*Revisit when:* a table needs to be compared line by line on a phone.
