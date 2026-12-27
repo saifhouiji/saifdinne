@@ -91,6 +91,7 @@ On Linux or macOS, or to run from the source: `npm ci`, `npm run build`, then `n
 |---|---|---|
 | `PORT` | `3000` | Port |
 | `PORT_HTTPS` | `PORT` + 443 | Secure address for phones. `0` turns it off |
+| `PORT_REMOTE` | `PORT` + 444 | Read-only entrance for administrators away from the shop, reachable from this PC only. See [Everything, away from the shop](#everything-away-from-the-shop). `0` turns it off |
 | `HOST` | `0.0.0.0` | `127.0.0.1` limits access to this PC |
 | `RACKWELL_DB` | `data/rackwell.db` | Database file |
 | `RACKWELL_BACKUPS` | `backups` beside the database | Folder for daily copies |
@@ -150,6 +151,31 @@ The phone shows each article with its quantity in the shop and in the warehouse,
 Names, references, categories, quantities and minimums go online. Prices, costs, suppliers and customers do not. Nothing goes before a phone is joined, and removing the last one erases the copy.
 
 **A lost phone:** press **Retirer** beside it. It is shut out as soon as the site answers. Someone who is deactivated, or is no longer an administrator, loses their phones by themselves. A phone that has not looked for 90 days has to be joined again, and so does every phone after a change of address.
+
+## Everything, away from the shop
+
+An administrator can open HouijiStore itself from anywhere and see everything: stock, prices, sales, purchases, customers and their debts, suppliers, every till, reports, users, settings and the log. **Nothing can be changed from there.** The server refuses it, not only the screens: from outside it accepts only a list of pages to read, and the database is locked against writing while it reads them.
+
+It works only while this PC and the shop's internet are on, because the data stays here. For the stock alone, [the copy above](#the-stock-away-from-the-shop) also opens when the PC is off.
+
+**Two locks.** Cloudflare Access first asks who you are and lets in only the e-mail addresses you listed. HouijiStore then asks for the name and password of an administrator. An employee's account does not open from outside. After five wrong passwords the outside closes for five minutes, and the shop is not affected. Each connection is in **Journal**. Without Access in front, HouijiStore answers nothing.
+
+**What stays at the shop:** the counter, the printers, downloading the whole database, the key of the showroom, opening a customer's project, and joining phones.
+
+### Set it up
+
+You need a domain that is active in a Cloudflare account, for example `houiji.tn`. A `workers.dev` address cannot do this. The tunnel and Access are in Cloudflare's free plan. Opening Zero Trust for the first time asks for a payment card, also for the free plan: choose **Free**.
+
+Do Access first, so that the address is never open without it.
+
+1. **The lock.** In the Cloudflare dashboard, **Zero Trust**, **Access controls**, **Applications**, create an application of the type **Self-hosted**, with the public hostname `gestion.` and your domain. Add one policy: **Allow**, **Emails**, and the address of each administrator, nothing else.
+2. **The tunnel.** In **Networking**, **Tunnels**, create a tunnel and choose Windows. On the shop's PC, install `cloudflared`, then run the command that the page shows (`cloudflared.exe service install …`) in a Command Prompt opened as administrator. It starts with Windows. Keep the command to yourself: it contains the key of the tunnel.
+3. **The road.** In the tunnel, add a published application with the same hostname and the service `http://localhost:3444`. Never use 3000 or 3443: they are the shop's own entrances, where changes are allowed.
+4. **Check.** On a phone with the Wi-Fi off, open `https://gestion.` and your domain. Cloudflare must ask who you are before HouijiStore appears, and the top of each page must say **Hors du magasin : consultation seulement**.
+
+**Someone leaves:** take their address out of the policy, and deactivate their account in HouijiStore. **To close everything,** stop the tunnel in the dashboard, or set `PORT_REMOTE=0`.
+
+Cloudflare carries the pages, so it is able to see what passes through. HouijiStore keeps no copy on the phone.
 
 ## Photographed documents
 
@@ -223,6 +249,7 @@ These are starting values, chosen so that the shop can work. The owner should co
 | Can customers leave a project for the seller? | No | Showroom, Réglages du showroom |
 | Are tiles of a project sold in whole boxes? | Yes when the article has a box. The seller can change the quantity | Not a setting |
 | Who sees the stock away from the shop? | Administrators, on phones they have joined. Nobody until then | Réglages, Stock en ligne |
+| Who sees everything away from the shop? | Administrators, reading only. Nobody until the tunnel is set up | Cloudflare Access, and the role in Réglages |
 | Who sees supplier prices on orders? | Those who prepare or approve orders. Someone who only receives does not | Role permission "Préparer les commandes fournisseurs" |
 | Can an article be sold when the recorded stock is empty? | Yes, and it shows on the home page. Look at "Stock négatif" and "À vérifier" every day | Not a setting, see [decision 4](decisions.md) |
 

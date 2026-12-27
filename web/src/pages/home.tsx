@@ -4,7 +4,7 @@ import { DayBars, dateTime, dt, Loading, Loc, Page, qt, qu, useAction, useSessio
 import { ACTIONS } from './admin.tsx';
 
 export function HomePage() {
-  const { user, can } = useSession();
+  const { user, can, sees, remote } = useSession();
   const { data: d, error } = useApi('/home');
   const { run, busy } = useAction();
   if (!d) return <Page title={`Bonjour ${user.name}`}><Loading error={error} /></Page>;
@@ -16,7 +16,7 @@ export function HomePage() {
   ] as [number, string, string][]).filter(([n]) => n > 0);
   return <Page title={`Bonjour ${user.name}`} actions={can('sales.sell') && <Link className="button primary" to="/vente">Ouvrir le comptoir</Link>}>
     {d.backupProblems?.map((p: string) => <div key={p} className="notice bad" role="alert">{p}</div>)}
-    {d.products === 0 && <div className="notice">Votre catalogue est vide. <Link to="/articles/import">Importez une liste depuis Excel</Link> ou <Link to="/articles/nouveau">créez un premier article</Link>.</div>}
+    {d.products === 0 && !remote && <div className="notice">Votre catalogue est vide. <Link to="/articles/import">Importez une liste depuis Excel</Link> ou <Link to="/articles/nouveau">créez un premier article</Link>.</div>}
     {today ? <div className="stats">
       <div><span>Ventes du jour</span><b>{dt(today.total)}</b></div><div><span>Tickets du jour</span><b>{today.n}</b></div>
       <div><span>Dû par les clients</span><b>{dt(d.receivables)}</b></div><div><span>Dû aux fournisseurs</span><b>{dt(d.payables)}</b></div>
@@ -28,8 +28,8 @@ export function HomePage() {
       {d.negative.length > 0 && <section className="sheet"><header><h2>Stock négatif</h2></header><div className="body sub" style={{ paddingBottom: 4 }}>Vendu alors que le stock enregistré était vide. Comptez ces emplacements.</div>
         <table><tbody>{d.negative.map((p: any, i: number) => <tr key={i}><td><Link to={`/articles/${p.id}`}>{p.name}</Link></td><td><Loc code={p.code} /></td><td className="r bad">{qu(p.qty, p.base_unit)}</td></tr>)}</tbody></table></section>}
       {d.days && <section className="sheet"><header><h2>Ventes des 14 derniers jours</h2></header><div className="body"><DayBars days={d.days} /></div></section>}
-      {d.review?.length > 0 && <section className="sheet"><header><h2>À vérifier{d.toReview > d.review.length && ` (${d.toReview})`}</h2>{can('admin') && <Link to="/reglages?onglet=journal">Voir le journal</Link>}</header>
-        <table><tbody>{d.review.map((r: any) => <tr key={r.id}><td>{describe(r)}<span className="sub">{r.user ?? 'Poste principal'}, {dateTime(r.at)}</span></td><td className="r"><button disabled={busy} onClick={() => run(() => post(`/audit/${r.id}/reviewed`))}>Vu</button></td></tr>)}</tbody></table></section>}
+      {d.review?.length > 0 && <section className="sheet"><header><h2>À vérifier{d.toReview > d.review.length && ` (${d.toReview})`}</h2>{sees('admin') && <Link to="/reglages?onglet=journal">Voir le journal</Link>}</header>
+        <table><tbody>{d.review.map((r: any) => <tr key={r.id}><td>{describe(r)}<span className="sub">{r.user ?? 'Poste principal'}, {dateTime(r.at)}</span></td>{!remote && <td className="r"><button disabled={busy} onClick={() => run(() => post(`/audit/${r.id}/reviewed`))}>Vu</button></td>}</tr>)}</tbody></table></section>}
     </div>
   </Page>;
 }

@@ -16,20 +16,23 @@ const DUMMY = hashPassword(randomBytes(8).toString('hex'));
 
 const failures = new Map<string, { count: number; until: number }>();
 
-export function login(db: Db, username: string, password: string) {
-  const key = username.toLowerCase();
+/** From outside only administrators come in, and the wrong attempts count apart: they never lock someone out at the shop. */
+export function login(db: Db, username: string, password: string, remote = false) {
+  const key = remote ? ' outside' : username.toLowerCase();
   const f = failures.get(key);
   if (f && f.count >= 5 && f.until > Date.now()) throw new AppError(429, 'locked', 'Trop de tentatives. Réessayez dans quelques minutes.');
   const user = db.get('SELECT id, password_hash, active FROM users WHERE username = ?', username);
   const ok = checkPassword(password, user?.password_hash ?? DUMMY);
-  if (!user || !ok || !user.active) {
+  if (!user || !ok || !user.active || (remote && !isAdmin(db, user.id))) {
     if (failures.size > 1000) failures.clear();
     failures.set(key, { count: f && f.until > Date.now() ? f.count + 1 : 1, until: Date.now() + 5 * 60_000 });
     throw new AppError(401, 'bad_login', 'Identifiant ou mot de passe incorrect.');
   }
   failures.delete(key);
+  if (remote) audit({ db, user: { id: user.id, name: '', permissions: new Set() } }, 'login', 'remote', null);
   return openSession(db, user.id);
 }
+const isAdmin = (db: Db, userId: number) => !!db.get(`SELECT 1 FROM users u JOIN roles r ON r.id = u.role_id, json_each(r.permissions) p WHERE u.id = ? AND p.value = 'admin'`, userId);
 
 export function openSession(db: Db, userId: number) {
   const token = randomBytes(32).toString('base64url');

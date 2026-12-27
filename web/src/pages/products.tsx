@@ -12,7 +12,7 @@ import { Correct } from './correct.tsx';
 import { EMPTY_TILE, ShowroomTile, tileInput, type TileForm, type TileInfo } from './showroom-tile.tsx';
 
 export function Products() {
-  const { can } = useSession();
+  const { can, sees } = useSession();
   const { data, error } = useProducts();
   const [params] = useSearchParams();
   const [q, setQ] = useState('');
@@ -31,7 +31,7 @@ export function Products() {
     if (filter === 'place') l = l.filter(p => !p.stock.length);
     return l;
   }, [data, q, cat, filter]);
-  return <Page title="Articles" actions={<>{can('admin') && <><a className="button" href="/api/export/products.csv" download>Exporter</a><Link className="button" to="/articles/import">Importer</Link></>}{can('products.write') && <Link className="button primary" to="/articles/nouveau">Nouvel article</Link>}</>}>
+  return <Page title="Articles" actions={<>{sees('admin') && <a className="button" href="/api/export/products.csv" download>Exporter</a>}{can('admin') && <Link className="button" to="/articles/import">Importer</Link>}{can('products.write') && <Link className="button primary" to="/articles/nouveau">Nouvel article</Link>}</>}>
     <div className="toolbar"><input type="search" aria-label="Chercher un article" placeholder="Nom, taille, marque, référence ou code-barres" value={q} autoFocus={!touch} onChange={e => { setQ(e.target.value); setLimit(100); }} />
       <ScanButton onCode={code => { const r = readCode(data ?? [], code); if (!r.hit) return { ok: false, text: r.problem }; navigate(`/articles/${r.hit.product.id}`); return { ok: true, text: r.hit.product.name, done: true }; }} />
       <select aria-label="Catégorie" value={cat} onChange={e => setCat(e.target.value)}><option value="">Toutes les catégories</option>{cats.map(c => <option key={c}>{c}</option>)}</select>
@@ -51,13 +51,13 @@ const FIELD: Record<string, string> = { price: 'Prix de vente', pro_price: 'Prix
 export function ProductPage() {
   const { id } = useParams();
   const isNew = id === 'nouveau';
-  const { can, settings, toast, print } = useSession();
+  const { can, sees, settings, toast, print } = useSession();
   const { data: products, error } = useProducts();
   const { data: plan } = useApi('/layout');
   const { data: history } = useApi(isNew ? null : `/products/${id}/history`);
   const p = products?.find(x => x.id === Number(id));
   const [f, setF] = useState<Form | null>(null);
-  const { data: info } = useApi<TileInfo>(can('showroom.write') ? `/showroom/articles/${isNew ? 0 : id}` : null);
+  const { data: info } = useApi<TileInfo>(sees('showroom.write') ? `/showroom/articles/${isNew ? 0 : id}` : null);
   const [tile, setTile] = useState<TileForm | null>(null);
   const [tags, setTags] = useState(false);
   const [fix, setFix] = useState(false);
@@ -97,18 +97,18 @@ export function ProductPage() {
           <Field wide label="Autres noms" hint="Mots que disent les clients, en français, en arabe ou en tunisien. La recherche les trouve."><input {...bind('synonyms')} /></Field>
         </div></section>
         <section className="sheet"><header><h2>Prix et stock</h2></header><div className="body grid">
-          <Field label={`Prix TTC par ${f.baseUnit}`} hint={!pricing ? "Fixé par l'administrateur" : undefined}><Num money readOnly={!pricing} value={f.price} onChange={price => set({ price })} /></Field>
+          <Field label={`Prix TTC par ${f.baseUnit}`} hint={!sees('prices.write') ? "Fixé par l'administrateur" : undefined}><Num money readOnly={!pricing} value={f.price} onChange={price => set({ price })} /></Field>
           <Field label="Prix pro TTC" hint="Vide = même prix"><Num money readOnly={!pricing} value={f.proPrice} onChange={proPrice => set({ proPrice })} /></Field>
           <Field label="Stock minimum" hint="En dessous, l'article est à commander"><Num value={f.minStock} onChange={v => set({ minStock: v ?? 0 })} /></Field><Field label="Stock maximum" hint="Quantité visée en commandant"><Num value={f.maxStock} onChange={v => set({ maxStock: v ?? 0 })} /></Field>
           <Field label="TVA (%)"><input className="num" type="number" min={0} max={100} value={f.vatRate} onChange={e => set({ vatRate: Number(e.target.value) })} /></Field>
           <div className="field"><span>Emplacement habituel</span><LocationPicker locations={plan.locations} value={f.defaultLocationId} onChange={defaultLocationId => set({ defaultLocationId })} /></div>
           {!isNew && <label className="check wide"><input type="checkbox" checked={f.active} onChange={e => set({ active: e.target.checked })} />Article actif</label>}
         </div></section>
-        <section className="sheet"><header><h2>Autres unités</h2><button type="button" onClick={() => set({ units: [...f.units, { name: '', factor: null, price: null, proPrice: null }] })}><Plus size={16} />Ajouter</button></header>
-          {f.units.length ? <div className="scroll" ref={cards}><table><thead><tr><th>Nom</th><th className="r">Contient</th><th className="r key">Prix TTC</th><th /></tr></thead><tbody>{f.units.map((u, i) => { const up = (x: Partial<typeof u>) => set({ units: f.units.map((v, j) => (j === i ? { ...v, ...x } : v)) }); return <tr key={i}><td><input aria-label="Nom de l'unité" placeholder="boîte" required style={{ minWidth: 100 }} value={u.name} onChange={e => up({ name: e.target.value })} /></td><td className="r"><Num small required allowZero={false} label={`Contenu en ${f.baseUnit}`} value={u.factor} onChange={factor => up({ factor })} /></td><td><Num money label="Prix de l'unité" readOnly={!pricing} placeholder={f.price && u.factor ? dt(Math.round((f.price * u.factor) / 1000), false) : ''} value={u.price} onChange={price => up({ price })} /></td><td><button type="button" className="icon" aria-label="Retirer" onClick={() => set({ units: f.units.filter((_, j) => j !== i) })}><Trash2 size={16} /></button></td></tr>; })}</tbody></table></div>
+        <section className="sheet"><header><h2>Autres unités</h2>{write && <button type="button" onClick={() => set({ units: [...f.units, { name: '', factor: null, price: null, proPrice: null }] })}><Plus size={16} />Ajouter</button>}</header>
+          {f.units.length ? <div className="scroll" ref={cards}><table><thead><tr><th>Nom</th><th className="r">Contient</th><th className="r key">Prix TTC</th><th /></tr></thead><tbody>{f.units.map((u, i) => { const up = (x: Partial<typeof u>) => set({ units: f.units.map((v, j) => (j === i ? { ...v, ...x } : v)) }); return <tr key={i}><td><input aria-label="Nom de l'unité" placeholder="boîte" required style={{ minWidth: 100 }} value={u.name} onChange={e => up({ name: e.target.value })} /></td><td className="r"><Num small required allowZero={false} label={`Contenu en ${f.baseUnit}`} value={u.factor} onChange={factor => up({ factor })} /></td><td><Num money label="Prix de l'unité" readOnly={!pricing} placeholder={f.price && u.factor ? dt(Math.round((f.price * u.factor) / 1000), false) : ''} value={u.price} onChange={price => up({ price })} /></td><td>{write && <button type="button" className="icon" aria-label="Retirer" onClick={() => set({ units: f.units.filter((_, j) => j !== i) })}><Trash2 size={16} /></button>}</td></tr>; })}</tbody></table></div>
             : <div className="body sub">Pour acheter ou vendre par boîte, carton ou rouleau. Exemple : une boîte contient 200 pièces.</div>}</section>
-        <section className="sheet"><header><h2>Codes-barres</h2><button type="button" onClick={() => set({ barcodes: [...f.barcodes, { code: '', unitName: null }] })}><Plus size={16} />Ajouter</button></header>
-          {f.barcodes.length ? <div className="scroll" ref={cards}><table><tbody>{f.barcodes.map((b, i) => { const up = (x: Partial<typeof b>) => set({ barcodes: f.barcodes.map((v, j) => (j === i ? { ...v, ...x } : v)) }); return <tr key={i}><td><input aria-label="Code-barres" placeholder="Scannez le code" value={b.code} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }} onChange={e => up({ code: e.target.value })} /></td><td><ScanButton small label="Scanner le code-barres" onCode={code => { up({ code }); return { ok: true, text: code, done: true }; }} /></td><td><select aria-label="Unité du code" value={b.unitName ?? ''} onChange={e => up({ unitName: e.target.value || null })}><option value="">{f.baseUnit}</option>{f.units.filter(u => u.name).map(u => <option key={u.name}>{u.name}</option>)}</select></td><td><button type="button" className="icon" aria-label="Retirer" onClick={() => set({ barcodes: f.barcodes.filter((_, j) => j !== i) })}><Trash2 size={16} /></button></td></tr>; })}</tbody></table></div>
+        <section className="sheet"><header><h2>Codes-barres</h2>{write && <button type="button" onClick={() => set({ barcodes: [...f.barcodes, { code: '', unitName: null }] })}><Plus size={16} />Ajouter</button>}</header>
+          {f.barcodes.length ? <div className="scroll" ref={cards}><table><tbody>{f.barcodes.map((b, i) => { const up = (x: Partial<typeof b>) => set({ barcodes: f.barcodes.map((v, j) => (j === i ? { ...v, ...x } : v)) }); return <tr key={i}><td><input aria-label="Code-barres" placeholder="Scannez le code" value={b.code} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }} onChange={e => up({ code: e.target.value })} /></td><td><ScanButton small label="Scanner le code-barres" onCode={code => { up({ code }); return { ok: true, text: code, done: true }; }} /></td><td><select aria-label="Unité du code" value={b.unitName ?? ''} onChange={e => up({ unitName: e.target.value || null })}><option value="">{f.baseUnit}</option>{f.units.filter(u => u.name).map(u => <option key={u.name}>{u.name}</option>)}</select></td><td>{write && <button type="button" className="icon" aria-label="Retirer" onClick={() => set({ barcodes: f.barcodes.filter((_, j) => j !== i) })}><Trash2 size={16} /></button>}</td></tr>; })}</tbody></table></div>
             : <div className="body sub">Ajoutez le code du fabricant. Sans code, l'étiquette HouijiStore utilise la référence.</div>}</section>
         {tile && info && <ShowroomTile value={tile} onChange={setTile} info={info} baseUnit={f.baseUnit} />}
       </div>

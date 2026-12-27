@@ -46,6 +46,11 @@ export class Db {
     if (!s) this.cache.set(sql, (s = this.raw.prepare(sql)));
     return s;
   }
+  /** Reads only: the database itself refuses any change made inside. */
+  reading<T>(fn: () => T): T {
+    this.raw.pragma('query_only = ON');
+    try { return fn(); } finally { this.raw.pragma('query_only = OFF'); }
+  }
   get<T = Row>(sql: string, ...args: unknown[]) { return this.stmt(sql).get(...args) as T | undefined; }
   all<T = Row>(sql: string, ...args: unknown[]) { return this.stmt(sql).all(...args) as T[]; }
   run(sql: string, ...args: unknown[]) { return this.stmt(sql).run(...args); }

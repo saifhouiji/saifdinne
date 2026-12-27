@@ -113,8 +113,9 @@ export function photoOf(ctx: Ctx, hash: string): Buffer {
 
 /** Created at the first look: the key is needed to set the site up. */
 function site(db: Db) {
-  db.run('INSERT OR IGNORE INTO showroom (id, key, conf) VALUES (1, ?, ?)', randomBytes(32).toString('base64url'), JSON.stringify(DEFAULT_CONF));
-  const r = db.get<{ url: string; key: string; conf: string; sent: string; sent_at: string | null; refused: string }>('SELECT * FROM showroom')!;
+  const read = () => db.get<{ url: string; key: string; conf: string; sent: string; sent_at: string | null; refused: string }>('SELECT * FROM showroom');
+  if (!read()) db.run('INSERT OR IGNORE INTO showroom (id, key, conf) VALUES (1, ?, ?)', randomBytes(32).toString('base64url'), JSON.stringify(DEFAULT_CONF));
+  const r = read()!;
   return { ...r, conf: { ...DEFAULT_CONF, ...JSON.parse(r.conf) } as ShowroomConf };
 }
 

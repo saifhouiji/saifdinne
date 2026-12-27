@@ -17,7 +17,7 @@ interface Line { productId: number; name: string; baseUnit: string; units: Produ
 export const seesPrices = (can: (p: Permission) => boolean) => can('purchases.write') || can('costs.view') || can('purchases.approve');
 
 export function Purchases() {
-  const { can } = useSession();
+  const { can, sees } = useSession();
   const [params, setParams] = useSearchParams();
   const tab = (params.get('onglet') ?? 'commandes') as 'commandes' | 'documents' | 'reappro' | 'fournisseurs';
   const { data: orders, error } = useApi<Row[]>('/orders');
@@ -25,11 +25,11 @@ export function Purchases() {
   const { data: products } = useProducts();
   const [open, setOpen] = useState<Row | null>(null);
   const [form, setForm] = useState<{ kind: 'order' | 'receive'; order?: Row; supplierId?: number; lines?: Line[] } | null>(null);
-  const mayPhoto = can('stock.receive') && seesPrices(can);
+  const mayPhoto = sees('stock.receive') && seesPrices(sees);
   if (!orders || !suppliers || !products) return <Page title="Achats"><Loading error={error} /></Page>;
-  return <Page title="Achats" actions={<>{mayPhoto && <PhotoButton />}{can('stock.receive') && seesPrices(can) && <button onClick={() => setForm({ kind: 'receive' })}>Réceptionner sans commande</button>}{can('purchases.write') && <button className="primary" onClick={() => setForm({ kind: 'order' })}>Nouvelle commande</button>}</>}>
-    <Tabs value={tab} onChange={v => setParams({ onglet: v })} items={[['commandes', 'Commandes', orders.filter(o => o.status === 'draft').length], ...(mayPhoto ? [['documents', 'Documents'] as ['documents', string]] : []), ...(can('purchases.write') ? [['reappro', 'À commander'] as ['reappro', string]] : []), ['fournisseurs', 'Fournisseurs']]} />
-    {tab === 'commandes' && can('stock.receive') && <PendingReceipts />}
+  return <Page title="Achats" actions={<>{mayPhoto && can('stock.receive') && <PhotoButton />}{can('stock.receive') && seesPrices(can) && <button onClick={() => setForm({ kind: 'receive' })}>Réceptionner sans commande</button>}{can('purchases.write') && <button className="primary" onClick={() => setForm({ kind: 'order' })}>Nouvelle commande</button>}</>}>
+    <Tabs value={tab} onChange={v => setParams({ onglet: v })} items={[['commandes', 'Commandes', orders.filter(o => o.status === 'draft').length], ...(mayPhoto ? [['documents', 'Documents'] as ['documents', string]] : []), ...(sees('purchases.write') ? [['reappro', 'À commander'] as ['reappro', string]] : []), ['fournisseurs', 'Fournisseurs']]} />
+    {tab === 'commandes' && sees('stock.receive') && <PendingReceipts />}
     {tab === 'commandes' && <div className="sheet scroll" ref={cards}>{orders.length ? <table><thead><tr><th>Commande</th><th>Fournisseur</th><th>État</th><th className="r key">Total HT</th></tr></thead><tbody>{orders.map(o => <tr key={o.id} className="click" onClick={() => setOpen(o)}><td><button className="link" onClick={e => { e.stopPropagation(); setOpen(o); }}>{o.number}</button><span className="sub">{date(o.at)}, {o.user}</span></td><td>{o.supplier}</td><td><Badge tone={STATUS[o.status]![1]}>{STATUS[o.status]![0]}</Badge></td><td className="r">{o.total != null && dt(o.total)}</td></tr>)}</tbody></table> : <Empty title="Aucune commande">Créez d'abord un fournisseur, puis votre première commande.</Empty>}</div>}
     {tab === 'documents' && mayPhoto && <DocumentList />}
     {tab === 'reappro' && <Reorder products={products} onOrder={(supplierId, lines) => setForm({ kind: 'order', supplierId, lines })} />}
@@ -116,24 +116,25 @@ function Goods({ kind, order, supplierId: first, lines: initial, products, suppl
 const newLine = (p: Product, unitId: number | null = null, qty: number | null = null): Line => ({ productId: p.id, name: p.name, baseUnit: p.baseUnit, units: p.units, unitId, qty, cost: !unitId && p.avgCost ? Math.round(p.avgCost / 1000) : null, locationId: p.defaultLocationId ?? p.stock[0]?.locationId ?? null });
 
 function Reorder({ products, onOrder }: { products: Product[]; onOrder: (supplierId: number | undefined, lines: Line[]) => void }) {
+  const { can } = useSession(), may = can('purchases.write');
   const { data, error } = useApi<Row[]>('/replenishment');
   const [off, setOff] = useState<Set<number>>(new Set());
   if (!data) return <Loading error={error} />;
   const chosen = data.filter(r => !off.has(r.id));
   const byId = new Map(products.map(p => [p.id, p]));
   return <><p className="sub" style={{ marginBottom: 12 }}>Articles passés sous leur stock minimum. La quantité proposée remonte au maximum, en tenant compte des commandes en cours.</p>
-    <div className="sheet scroll" ref={cards}>{data.length ? <table><thead><tr><th></th><th>Article</th><th className="r">En stock</th><th className="r">En commande</th><th className="r">Dure encore</th><th className="r key">À commander</th></tr></thead><tbody>{data.map(r => <tr key={r.id}><td><input type="checkbox" aria-label={`Commander ${r.name}`} checked={!off.has(r.id)} onChange={() => { const s = new Set(off); if (!s.delete(r.id)) s.add(r.id); setOff(s); }} /></td><td>{r.name}<span className="sub">{r.sku}</span></td><td className="r bad">{qu(r.qty, r.base_unit)}</td><td className="r">{r.ordered ? qt(r.ordered) : ''}</td><td className="r">{r.daysLeft == null ? 'Aucune vente récente' : `${r.daysLeft} j`}</td><td className="r"><b>{qu(r.suggested, r.base_unit)}</b></td></tr>)}</tbody></table> : <Empty title="Rien à commander">Fixez un stock minimum sur vos articles pour les suivre ici.</Empty>}</div>
-    {data.length > 0 && <button className="primary" disabled={!chosen.length} onClick={() => onOrder(chosen.find(r => r.supplier_id)?.supplier_id ?? undefined, chosen.flatMap(r => { const p = byId.get(r.id); return p ? [newLine(p, null, r.suggested)] : []; }))}>Préparer une commande ({chosen.length})</button>}</>;
+    <div className="sheet scroll" ref={cards}>{data.length ? <table><thead><tr>{may && <th></th>}<th>Article</th><th className="r">En stock</th><th className="r">En commande</th><th className="r">Dure encore</th><th className="r key">À commander</th></tr></thead><tbody>{data.map(r => <tr key={r.id}>{may && <td><input type="checkbox" aria-label={`Commander ${r.name}`} checked={!off.has(r.id)} onChange={() => { const s = new Set(off); if (!s.delete(r.id)) s.add(r.id); setOff(s); }} /></td>}<td>{r.name}<span className="sub">{r.sku}</span></td><td className="r bad">{qu(r.qty, r.base_unit)}</td><td className="r">{r.ordered ? qt(r.ordered) : ''}</td><td className="r">{r.daysLeft == null ? 'Aucune vente récente' : `${r.daysLeft} j`}</td><td className="r"><b>{qu(r.suggested, r.base_unit)}</b></td></tr>)}</tbody></table> : <Empty title="Rien à commander">Fixez un stock minimum sur vos articles pour les suivre ici.</Empty>}</div>
+    {may && data.length > 0 && <button className="primary" disabled={!chosen.length} onClick={() => onOrder(chosen.find(r => r.supplier_id)?.supplier_id ?? undefined, chosen.flatMap(r => { const p = byId.get(r.id); return p ? [newLine(p, null, r.suggested)] : []; }))}>Préparer une commande ({chosen.length})</button>}</>;
 }
 
 function Suppliers({ suppliers }: { suppliers: Row[] }) {
-  const { can } = useSession();
+  const { can, sees } = useSession();
   const [edit, setEdit] = useState<Row | null>(null);
   const [open, setOpen] = useState<number | null>(null);
-  const may = can('suppliers.write');
+  const may = can('suppliers.write'), look = sees('suppliers.write');
   const s = suppliers.find(x => x.id === open);
   return <>{may && <div className="toolbar"><button onClick={() => setEdit({})}>Nouveau fournisseur</button></div>}
-    <div className="sheet scroll" ref={cards}>{suppliers.length ? <table><thead><tr><th>Fournisseur</th><th>Téléphone</th>{may && <><th className="r key">Nous lui devons</th><th /></>}</tr></thead><tbody>{suppliers.map(x => <tr key={x.id}><td>{may ? <button className="link" onClick={() => setOpen(x.id)}>{x.name}</button> : x.name}{!x.active && <> <Badge>Non autorisé</Badge></>}</td><td>{x.phone}</td>{may && <><td className="r">{dt(x.balance)}</td><td className="r"><button onClick={() => setEdit(x)}>Modifier</button></td></>}</tr>)}</tbody></table> : <Empty title="Aucun fournisseur" />}</div>
+    <div className="sheet scroll" ref={cards}>{suppliers.length ? <table><thead><tr><th>Fournisseur</th><th>Téléphone</th>{look && <th className="r key">Nous lui devons</th>}{may && <th />}</tr></thead><tbody>{suppliers.map(x => <tr key={x.id}><td>{look ? <button className="link" onClick={() => setOpen(x.id)}>{x.name}</button> : x.name}{!x.active && <> <Badge>Non autorisé</Badge></>}</td><td>{x.phone}</td>{look && <td className="r">{dt(x.balance)}</td>}{may && <td className="r"><button onClick={() => setEdit(x)}>Modifier</button></td>}</tr>)}</tbody></table> : <Empty title="Aucun fournisseur" />}</div>
     {edit && <SupplierForm supplier={edit} onClose={() => setEdit(null)} />}{s && <SupplierView supplier={s} onClose={() => setOpen(null)} />}</>;
 }
 export function SupplierForm({ supplier, onClose, onSaved }: { supplier: Row; onClose: () => void; onSaved?: (id: number) => void }) {
@@ -157,7 +158,7 @@ function SupplierView({ supplier: s, onClose }: { supplier: Row; onClose: () => 
   if (act === 'return') return <SupplierReturn supplier={s} onClose={() => setAct(null)} />;
   return <Modal size="large" title={s.name} onClose={onClose}><div className="due"><span>Nous lui devons</span><b>{dt(s.balance)}</b></div>
     {!data ? <Loading /> : <div className="scroll" ref={cards}><table><tbody>{data.entries.map((e: Row) => <tr key={e.id}><td>{LEDGER[e.type]} {e.type !== 'correction' && e.ref}<span className="sub">{date(e.at)}{e.type === 'payment' ? `, ${METHODS[e.note] ?? ''}` : e.note && `, ${e.note}`}</span></td><td className={`r ${e.amount < 0 ? 'good' : ''}`}>{dt(e.amount)}</td>{can('admin') && <td className="r">{e.current > 0 && <button onClick={() => setFix({ kind: 'entry', target: e.id, label: `${LEDGER[e.type]} du ${date(e.at)}`, current: e.current, hint: e.type === 'purchase' ? 'Corrige seulement la dette. Le stock et le coût des articles ne changent pas.' : undefined })}>Corriger</button>}</td>}</tr>)}</tbody></table>{!data.entries.length && <Empty title="Aucune opération" />}</div>}
-    <footer><button onClick={() => setAct('return')}>Retourner un article</button><button className="primary" onClick={() => setAct('pay')}>Enregistrer un paiement</button></footer></Modal>;
+    {can('suppliers.write') && <footer><button onClick={() => setAct('return')}>Retourner un article</button><button className="primary" onClick={() => setAct('pay')}>Enregistrer un paiement</button></footer>}</Modal>;
 }
 function SupplierReturn({ supplier, onClose }: { supplier: Row; onClose: () => void }) {
   const { toast } = useSession();

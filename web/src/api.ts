@@ -10,7 +10,7 @@ import type { Waiting } from './queue.ts';
 
 export type { Product, SaleInput, Settings, Waiting };
 export type Row = Record<string, any>;
-export interface Me { setup: boolean; securePort?: number | null; /** Customers' projects from the showroom are turned on. */ projects?: boolean; user: { id: number; name: string; permissions: Permission[] } | null; settings: Settings | null }
+export interface Me { setup: boolean; /** Opened from outside the shop, where the server only lets administrators read. */ remote?: boolean; securePort?: number | null; /** Customers' projects from the showroom are turned on. */ projects?: boolean; user: { id: number; name: string; permissions: Permission[] } | null; settings: Settings | null }
 export interface Customer { id: number; name: string; phone: string; address: string; taxId: string; kind: 'individual' | 'pro'; creditLimit: number; note: string; active: boolean; balance: number }
 
 export class ApiError extends Error {
@@ -25,6 +25,9 @@ export const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), 
 /** A phone or a tablet: it scans with its camera and prints on the printer of the shop. */
 export const touch = matchMedia('(pointer: coarse)').matches;
 
+/** From outside, nothing stays on the device: a lost phone then holds no prices and no customers. */
+let remote = false;
+
 async function request(method: string, path: string, body?: unknown, stop?: AbortSignal, wait = 12_000) {
   let res: Response;
   try {
@@ -32,7 +35,7 @@ async function request(method: string, path: string, body?: unknown, stop?: Abor
   } catch (e) {
     if (stop?.aborted) throw e;
     setOnline(false);
-    throw new ApiError('offline', 'Le serveur HouijiStore ne répond pas. Vérifiez que le poste principal est allumé.');
+    throw new ApiError('offline', remote ? 'Le poste du magasin ne répond pas. Vérifiez qu\'il est allumé et relié à internet, puis rechargez la page.' : 'Le serveur HouijiStore ne répond pas. Vérifiez que le poste principal est allumé.');
   }
   if ([502, 503, 504].includes(res.status)) { setOnline(false); throw new ApiError('offline', 'Le serveur HouijiStore ne répond pas.'); }
   setOnline(true);
@@ -57,7 +60,7 @@ const useVersion = () => useSyncExternalStore(subscribe, () => version);
 /** Refusals because of a price, a credit limit or a till changed on another device. */
 const STALE = ['price_changed', 'discount', 'no_price', 'credit_limit', 'no_cash_session'];
 
-export const fetchMe = () => request('GET', '/me') as Promise<Me>;
+export const fetchMe = async () => { const me: Me = await request('GET', '/me'); remote = !!me.remote; return me; };
 export async function post<T = Row>(path: string, body: unknown = {}, wait?: number): Promise<T> {
   const data = await request('POST', path, body, undefined, wait).catch(e => {
     // The server knows something that this screen does not, such as a new price: load it, so that trying again can work.
@@ -82,7 +85,7 @@ export function useApi<T = Row>(path: string | null, keep = false) {
     if (!path) return;
     let live = true;
     const show = (s: { data?: T; error?: string }) => { if (live) setState(old => ({ path, data: s.data ?? (old.path === path ? old.data : undefined), error: s.error })); };
-    request('GET', path).then((data: T) => { show({ data }); if (keep) set(path, data).catch(() => {}); }, async (e: Error) => {
+    request('GET', path).then((data: T) => { show({ data }); if (keep && !remote) set(path, data).catch(() => {}); }, async (e: Error) => {
       const saved = keep && isOffline(e) ? await get<T>(path).catch(() => undefined) : undefined;
       show(saved ? { data: saved } : { error: e.message });
     });
@@ -111,7 +114,7 @@ async function loadProducts() {
     }
     catalogError = undefined;
     // The copy for outages is large, so a busy till does not write it after each sale.
-    saving ??= setTimeout(() => { saving = undefined; set('/products', catalog!.products).catch(() => {}); }, r.full ? 0 : 5000);
+    if (!remote) saving ??= setTimeout(() => { saving = undefined; set('/products', catalog!.products).catch(() => {}); }, r.full ? 0 : 5000);
   } catch (e) {
     const saved = !catalog && isOffline(e) ? await get<Product[]>('/products').catch(() => undefined) : undefined;
     if (saved) catalog = { tag: '', products: saved };

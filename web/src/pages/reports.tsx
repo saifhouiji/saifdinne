@@ -15,12 +15,12 @@ export function Reports() {
   const [expense, setExpense] = useState(false);
   const { data: d, error } = useApi(`/reports?from=${from || today()}&to=${to || today()}`);
   const { data: spending } = useApi<Row[]>(`/spending?from=${from || today()}&to=${to || today()}`);
-  const { can } = useSession();
+  const { can, remote } = useSession();
   const [fix, setFix] = useState<Fix | null>(null);
   const { data: cheques } = useApi<Row[]>('/payments/pending');
   const range = (a: string, b: string) => { setFrom(a); setTo(b); };
   const spent = d?.expenses.reduce((a: number, e: Row) => a + e.total, 0) ?? 0;
-  return <Page title="Rapports" actions={<button onClick={() => setExpense(true)}>Ajouter une dépense</button>}>
+  return <Page title="Rapports" actions={!remote && <button onClick={() => setExpense(true)}>Ajouter une dépense</button>}>
     <Tabs value={tab} onChange={v => setParams({ onglet: v })} items={[['resultats', 'Résultats'], ['cheques', 'Chèques et traites', cheques?.filter(c => c.status === 'pending').length]]} />
     {tab === 'cheques' && <Cheques list={cheques} />}
     {tab === 'resultats' && <><div className="toolbar"><button onClick={() => range(today(), today())}>Aujourd'hui</button><button onClick={() => range(today(-6), today())}>7 jours</button><button onClick={() => range(monthStart(), today())}>Ce mois</button><input type="date" aria-label="Du" value={from} max={to} onChange={e => setFrom(e.target.value)} /><input type="date" aria-label="Au" value={to} onChange={e => setTo(e.target.value)} /></div>
@@ -47,9 +47,9 @@ const Pair = ({ k, v }: { k: string; v: string }) => <><dt>{k}</dt><dd>{v}</dd><
 
 function Cheques({ list }: { list?: Row[] }) {
   const { run, busy } = useAction();
-  const { toast } = useSession();
+  const { toast, remote } = useSession();
   if (!list) return <Loading />;
   const settle = (id: number, ok: boolean) => run(async () => { await post(`/payments/${id}/settle`, { ok }); toast(ok ? 'Paiement confirmé' : 'Impayé : le montant est de nouveau dû'); });
   return <div className="sheet scroll" ref={cards}>{list.length ? <table><thead><tr><th>De ou pour</th><th>Type</th><th>Échéance</th><th className="r key">Montant</th><th /></tr></thead><tbody>{list.map(p => <tr key={p.id}><td>{p.customer ?? p.supplier}<span className="sub">{p.direction === 'in' ? 'À encaisser' : 'À payer'}</span></td><td>{METHODS[p.method]} {p.reference}</td><td className={p.status === 'pending' && p.due_date && p.due_date < today() ? 'bad' : ''}>{p.due_date ? date(p.due_date) : `Reçu le ${date(p.at)}`}</td><td className="r">{dt(p.amount)}</td>
-    <td className="r">{p.status === 'pending' ? <><button className="danger" disabled={busy} onClick={() => { if (confirm('Marquer comme impayé ? Le montant sera remis sur le compte.')) settle(p.id, false); }}>Impayé</button> <button disabled={busy} onClick={() => settle(p.id, true)}>{p.direction === 'in' ? 'Encaissé' : 'Payé'}</button></> : <Badge tone={p.status === 'done' ? 'good' : 'bad'}>{p.status === 'done' ? 'Réglé' : p.reference.startsWith('Annulé') ? 'Annulé' : 'Impayé'}</Badge>}</td></tr>)}</tbody></table> : <Empty title="Aucun chèque ni traite" />}</div>;
+    <td className="r">{p.status === 'pending' ? remote ? <Badge>À régler</Badge> : <><button className="danger" disabled={busy} onClick={() => { if (confirm('Marquer comme impayé ? Le montant sera remis sur le compte.')) settle(p.id, false); }}>Impayé</button> <button disabled={busy} onClick={() => settle(p.id, true)}>{p.direction === 'in' ? 'Encaissé' : 'Payé'}</button></> : <Badge tone={p.status === 'done' ? 'good' : 'bad'}>{p.status === 'done' ? 'Réglé' : p.reference.startsWith('Annulé') ? 'Annulé' : 'Impayé'}</Badge>}</td></tr>)}</tbody></table> : <Empty title="Aucun chèque ni traite" />}</div>;
 }

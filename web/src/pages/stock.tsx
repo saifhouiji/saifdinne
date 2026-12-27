@@ -7,19 +7,19 @@ import { Badge, dateTime, Empty, Field, FormModal, Loading, Loc, LocationPicker,
 export const REASONS: Record<string, string> = { damaged: 'Abîmé', missing: 'Manquant', own_use: 'Usage interne', found: 'Retrouvé (en plus)' };
 
 export function Stock() {
-  const { can } = useSession();
+  const { sees, remote } = useSession();
   const [params, setParams] = useSearchParams();
-  const tab = (params.get('onglet') ?? 'transfert') as 'transfert' | 'valider' | 'comptage';
+  const tab = (remote && params.get('onglet') !== 'valider' ? 'comptage' : params.get('onglet') ?? 'transfert') as 'transfert' | 'valider' | 'comptage';
   const { data, error } = useApi('/stock/tasks');
   const { data: products } = useProducts();
   const { data: plan } = useApi('/layout');
   if (!data || !products || !plan) return <Page title="Stock"><Loading error={error} /></Page>;
   const pending = data.adjustments.filter((a: Row) => a.status === 'pending').length;
   return <Page title="Stock">
-    <Tabs value={tab} onChange={v => setParams({ onglet: v })} items={[['transfert', 'Déplacer ou signaler'], ['comptage', 'Inventaire', data.counts.filter((c: Row) => c.status === 'submitted').length], ['valider', 'Écarts signalés', pending]]} />
-    {tab === 'transfert' && <div className="cols"><Transfer products={products} locations={plan.locations} /><Report products={products} /></div>}
+    <Tabs value={tab} onChange={v => setParams({ onglet: v })} items={[...(remote ? [] : [['transfert', 'Déplacer ou signaler'] as ['transfert', string]]), ['comptage', 'Inventaire', data.counts.filter((c: Row) => c.status === 'submitted').length], ['valider', 'Écarts signalés', pending]]} />
+    {tab === 'transfert' && !remote && <div className="cols"><Transfer products={products} locations={plan.locations} /><Report products={products} /></div>}
     {tab === 'valider' && <Adjustments list={data.adjustments} />}
-    {tab === 'comptage' && (can('stock.count') || can('stock.approve') ? <Counts counts={data.counts} products={products} locations={plan.locations} /> : <Empty title="Votre rôle ne permet pas de faire l'inventaire" />)}
+    {tab === 'comptage' && (sees('stock.count') || sees('stock.approve') ? <Counts counts={data.counts} products={products} locations={plan.locations} /> : <Empty title="Votre rôle ne permet pas de faire l'inventaire" />)}
   </Page>;
 }
 
@@ -70,15 +70,15 @@ function Adjustments({ list }: { list: Row[] }) {
 
 const COUNT: Record<string, string> = { open: 'En cours', submitted: 'À valider', approved: 'Validé', rejected: 'Refusé' };
 function Counts({ counts, products, locations }: { counts: Row[]; products: Product[]; locations: { id: number; code: string }[] }) {
-  const { can, toast } = useSession();
+  const { can, sees, remote, toast } = useSession();
   const { run, busy } = useAction();
   const [start, setStart] = useState(false);
   const [loc, setLoc] = useState<number | null>(null);
   const active = counts.filter(c => c.status === 'open' || c.status === 'submitted');
   const past = counts.filter(c => !active.includes(c));
-  return <><div className="toolbar"><button className="primary" onClick={() => setStart(true)}>Compter un emplacement</button></div>
+  return <>{!remote && <div className="toolbar"><button className="primary" onClick={() => setStart(true)}>Compter un emplacement</button></div>}
     {active.map(c => c.status === 'open' ? <Counting key={c.id} count={c} products={products} /> : <section className="sheet" key={c.id}><header><h2><Loc code={c.location} /> À valider</h2><span className="sub">{c.user}, {dateTime(c.at)}</span></header>
-      <div className="scroll" ref={cards}><table><thead><tr><th>Article</th>{can('stock.approve') && <th className="r">Attendu</th>}<th className="r">Compté</th>{can('stock.approve') && <th className="r key">Écart</th>}</tr></thead><tbody>{c.lines.map((l: Row) => <tr key={l.product_id}><td>{l.product}</td>{can('stock.approve') && <td className="r">{qt(l.expected)}</td>}<td className="r">{qu(l.counted, l.base_unit)}</td>{can('stock.approve') && <td className={`r ${l.counted === l.expected ? '' : 'bad'}`}>{l.counted === l.expected ? 'Aucun' : `${l.counted > l.expected ? '+' : ''}${qt(l.counted - l.expected)}`}</td>}</tr>)}</tbody></table></div>
+      <div className="scroll" ref={cards}><table><thead><tr><th>Article</th>{sees('stock.approve') && <th className="r">Attendu</th>}<th className="r">Compté</th>{sees('stock.approve') && <th className="r key">Écart</th>}</tr></thead><tbody>{c.lines.map((l: Row) => <tr key={l.product_id}><td>{l.product}</td>{sees('stock.approve') && <td className="r">{qt(l.expected)}</td>}<td className="r">{qu(l.counted, l.base_unit)}</td>{sees('stock.approve') && <td className={`r ${l.counted === l.expected ? '' : 'bad'}`}>{l.counted === l.expected ? 'Aucun' : `${l.counted > l.expected ? '+' : ''}${qt(l.counted - l.expected)}`}</td>}</tr>)}</tbody></table></div>
       {can('stock.approve') && <div className="body actions"><button className="primary" disabled={busy} onClick={() => run(async () => { await post(`/counts/${c.id}/decide`, { approve: true }); toast('Inventaire validé, stock corrigé'); })}>Valider et corriger le stock</button><button disabled={busy} onClick={() => run(() => post(`/counts/${c.id}/decide`, { approve: false }))}>Refuser</button></div>}</section>)}
     {past.length > 0 && <section className="sheet"><header><h2>Derniers comptages</h2></header><table><tbody>{past.map(c => <tr key={c.id}><td><Loc code={c.location} /></td><td>{c.user}<span className="sub">{dateTime(c.at)}</span></td><td className="r">{c.lines.length} article{c.lines.length > 1 ? 's' : ''}</td><td className="r">{COUNT[c.status]}</td></tr>)}</tbody></table></section>}
     {!counts.length && <div className="sheet"><Empty title="Aucun inventaire en cours">Comptez un emplacement à la fois. Les ventes peuvent continuer pendant ce temps.</Empty></div>}
@@ -86,11 +86,11 @@ function Counts({ counts, products, locations }: { counts: Row[]; products: Prod
 }
 function Counting({ count: c, products }: { count: Row; products: Product[] }) {
   const { run, busy } = useAction();
-  const { toast } = useSession();
+  const { toast, remote } = useSession();
   const [p, setP] = useState<{ id: number; name: string; unit: string } | null>(null);
   const [n, setN] = useState<number | null>(null);
-  return <section className="sheet"><header><h2><Loc code={c.location} /> Comptage en cours</h2><button disabled={busy || !c.lines.length} onClick={() => { if (c.toCount.length && !confirm(`${c.toCount.length} article(s) attendus ici n'ont pas été comptés. Leur stock ne changera pas. Terminer ?`)) return; run(async () => { await post(`/counts/${c.id}/submit`); toast('Comptage terminé, à valider'); }); }}>Terminer</button></header>
-    <div className="body">{p ? <form className="actions" onSubmit={e => { e.preventDefault(); run(async () => { await post(`/counts/${c.id}/lines`, { productId: p.id, counted: n }); setP(null); setN(null); }); }}><b style={{ flex: '1 1 200px' }}>{p.name}</b><Num small autoFocus label="Quantité comptée" value={n} onChange={setN} /><span>{p.unit}</span><button className="primary" disabled={busy || n == null}>Noter</button><button type="button" onClick={() => setP(null)}>Annuler</button></form>
-      : <ProductPicker products={products} placeholder="Scanner ou chercher l'article compté" onPick={x => setP({ id: x.id, name: x.name, unit: x.baseUnit })} />}</div>
-    {(c.toCount.length > 0 || c.lines.length > 0) && <table><tbody>{c.toCount.map((l: Row) => <tr key={l.product_id}><td>{l.product}</td><td className="r"><button onClick={() => { setP({ id: l.product_id, name: l.product, unit: l.base_unit }); setN(null); }}>Compter</button></td></tr>)}{c.lines.map((l: Row) => <tr key={l.product_id}><td>{l.product}</td><td className="r good">Compté : {qu(l.counted, l.base_unit)}</td></tr>)}</tbody></table>}</section>;
+  return <section className="sheet"><header><h2><Loc code={c.location} /> Comptage en cours</h2>{!remote && <button disabled={busy || !c.lines.length} onClick={() => { if (c.toCount.length && !confirm(`${c.toCount.length} article(s) attendus ici n'ont pas été comptés. Leur stock ne changera pas. Terminer ?`)) return; run(async () => { await post(`/counts/${c.id}/submit`); toast('Comptage terminé, à valider'); }); }}>Terminer</button>}</header>
+    {!remote && <div className="body">{p ? <form className="actions" onSubmit={e => { e.preventDefault(); run(async () => { await post(`/counts/${c.id}/lines`, { productId: p.id, counted: n }); setP(null); setN(null); }); }}><b style={{ flex: '1 1 200px' }}>{p.name}</b><Num small autoFocus label="Quantité comptée" value={n} onChange={setN} /><span>{p.unit}</span><button className="primary" disabled={busy || n == null}>Noter</button><button type="button" onClick={() => setP(null)}>Annuler</button></form>
+      : <ProductPicker products={products} placeholder="Scanner ou chercher l'article compté" onPick={x => setP({ id: x.id, name: x.name, unit: x.baseUnit })} />}</div>}
+    {(c.toCount.length > 0 || c.lines.length > 0) && <table><tbody>{c.toCount.map((l: Row) => <tr key={l.product_id}><td>{l.product}</td><td className="r">{remote ? 'À compter' : <button onClick={() => { setP({ id: l.product_id, name: l.product, unit: l.base_unit }); setN(null); }}>Compter</button>}</td></tr>)}{c.lines.map((l: Row) => <tr key={l.product_id}><td>{l.product}</td><td className="r good">Compté : {qu(l.counted, l.base_unit)}</td></tr>)}</tbody></table>}</section>;
 }
