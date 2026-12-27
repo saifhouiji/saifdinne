@@ -121,7 +121,7 @@ Customers' projects are off until **Recevoir les projets des clients** is ticked
 3. **Open a project.** The customer taps **Montrer au vendeur**. Scan the code at the counter or in **Showroom**, or type it. Check the surfaces: HouijiStore counts tiles with the allowance for cuts, then whole boxes when the article has a box.
 4. **Create the quote.** It is an ordinary quote with today's prices. Stock and accounts change only if it is sold at the counter. When a surface or a price is missing, the total says so and you must tick **Continuer sans**. A second quote for the same design replaces the first, after a confirmation. When the customer changed the design, the first quote stays open with the design it was made for.
 
-Customers see the name, reference, size and picture of a tile, and how it is sold (for example a box of 25). With prices on, the phone announces the retail price for whole boxes, the same as the counter; professional prices show only at the counter. Prices and "en stock" are off until the owner turns them on, and the quantity in stock, costs and suppliers never leave this PC. Only a role with the permission "Gérer le showroom" publishes tiles and signs. When projects are on, every seller can open them.
+Customers see the name, reference, size and picture of a tile, and how it is sold (for example a box of 25). With prices on, the phone announces the retail price for whole boxes, the same as the counter; professional prices show only at the counter. Prices and "en stock" are off until the owner turns them on, and the quantity in stock, costs and suppliers are never shown to customers. Only a role with the permission "Gérer le showroom" publishes tiles and signs. When projects are on, every seller can open them.
 
 ### Connect the site
 
@@ -137,6 +137,19 @@ If somebody else may know the key, **Changer la clé** on the same page makes a 
 To try both on one PC, write `RACKWELL_KEY=` and the key in the file `.dev.vars` of `tile-showroom`, run `npm ci` and `npm start` there, and use `http://localhost:8787` as the address. That address opens only on this PC, not on a phone.
 
 To update, put the new showroom online before the new HouijiStore. HouijiStore keeps trying each minute when the site does not answer, and customers keep the last catalogue. To go back, clear the address in HouijiStore: the shop works as before, and nothing else depends on the site. Close the showroom first with **Showroom ouvert aux clients** if customers must not use it meanwhile.
+
+## The stock away from the shop
+
+An administrator can look at the stock on their own phone, from anywhere, also while this PC is off. The page can only be read. It is on the showroom's site, at its address followed by `/stock`, so [connect the site](#connect-the-site) first.
+
+1. In **Réglages**, **Stock en ligne**, choose the administrator and press **Relier un téléphone**.
+2. Scan the code with the phone and touch **Relier ce téléphone**. The code works once, for 15 minutes.
+
+The phone shows each article with its quantity in the shop and in the warehouse, a search, and the articles below their minimum or sold out. Changes arrive within about a minute and a half. The page says when the shop last sent something, and warns after half an hour of silence, because the PC or the shop's internet is then off and the figures may be old.
+
+Names, references, categories, quantities and minimums go online. Prices, costs, suppliers and customers do not. Nothing goes before a phone is joined, and removing the last one erases the copy.
+
+**A lost phone:** press **Retirer** beside it. It is shut out as soon as the site answers. Someone who is deactivated, or is no longer an administrator, loses their phones by themselves. A phone that has not looked for 90 days has to be joined again, and so does every phone after a change of address.
 
 ## Photographed documents
 
@@ -209,6 +222,7 @@ These are starting values, chosen so that the shop can work. The owner should co
 | Do customers see prices and availability in the showroom? | No | Showroom, Réglages du showroom |
 | Can customers leave a project for the seller? | No | Showroom, Réglages du showroom |
 | Are tiles of a project sold in whole boxes? | Yes when the article has a box. The seller can change the quantity | Not a setting |
+| Who sees the stock away from the shop? | Administrators, on phones they have joined. Nobody until then | Réglages, Stock en ligne |
 | Who sees supplier prices on orders? | Those who prepare or approve orders. Someone who only receives does not | Role permission "Préparer les commandes fournisseurs" |
 | Can an article be sold when the recorded stock is empty? | Yes, and it shows on the home page. Look at "Stock négatif" and "À vérifier" every day | Not a setting, see [decision 4](decisions.md) |
 

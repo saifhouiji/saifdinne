@@ -256,3 +256,23 @@ An external review found three silent changes. A quote could be saved at another
 No table changed: these facts are in the JSON that quotes already had, so 0.2.1 and 0.2.2 open the same database.
 
 *Revisit when* saif wants to honour a quote for a number of days.
+
+## 34. Administrators see the stock from anywhere, on a copy that can only be read
+
+**Status** · Saif asked on 2026-12-27 for administrators to check the stock online. "Read only" is our reading of the request. The design below is pending confirmation.
+
+HouijiStore sends a copy of the stock to the site of the showroom, on a private page (`/stock`). The other way was a tunnel from the internet to this PC, with a login in front. The copy was chosen because:
+
+- it opens while the PC or the shop's internet is off, and says how old it is;
+- nothing on the internet can reach the program that holds debts, costs and customers, or change anything in it;
+- the free site is already there, and the PC needs no other program and no own domain. A new address is one setting, after which the phones are joined again.
+
+*What it cannot do:* sell, receive or correct. The figures are up to a minute and a half old.
+
+*No password online.* An administrator scans a code that works once. The site and this PC keep only hashes, so there is no password to guess or to steal there, and a lost phone is removed alone. Whoever holds an unlocked, joined phone can read the stock.
+
+*Little goes online:* names, references, categories, quantities, minimums. The site could read them, as could someone who takes over the Cloudflare account; that is why prices, costs and people stay here.
+
+A table is added (`stock_phones`), so an older version cannot open the database afterwards. The site needs no new table, because its automatic deployment may not be allowed to make one.
+
+*Revisit when* administrators need to act from outside, not only look. A tunnel with a login would then be the way, for the whole program.

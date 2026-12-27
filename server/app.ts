@@ -20,6 +20,7 @@ import { PAPERS, PrintQueue, type Paper } from './printing.ts';
 import * as purchases from './purchases.ts';
 import * as reports from './reports.ts';
 import * as sales from './sales.ts';
+import { RemoteStock } from './remote-stock.ts';
 import { articleOf, photoOf, saveArticle, Showroom, takesProjects } from './showroom.ts';
 import * as stock from './stock.ts';
 
@@ -106,9 +107,9 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
   const jpeg = z.string().max(11e6).regex(/^[A-Za-z0-9+/]+=*$/, "Cette photo n'est pas lisible.").transform(s => Buffer.from(s, 'base64'));
   const mm = z.number().int().min(10, 'Un carreau mesure au moins 1 cm.').max(3200, 'Un carreau mesure au plus 320 cm.');
   const tile = z.object({ shown: z.boolean(), width: mm, height: mm, use: z.enum(keys(USES)), finish: z.enum(keys(FINISHES)), motif: z.enum(keys(MOTIFS)), parentId: id.nullable(), role: z.enum(keys(ROLES)).nullable(), photo: jpeg.optional() });
-  const showroom = new Showroom(db);
-  if (opts.publish) app.addHook('onReady', async () => showroom.start());
-  app.addHook('onClose', async () => showroom.stop());
+  const showroom = new Showroom(db), remoteStock = new RemoteStock(db, showroom);
+  if (opts.publish) app.addHook('onReady', async () => { showroom.start(); remoteStock.start(); });
+  app.addHook('onClose', async () => { showroom.stop(); remoteStock.stop(); });
   post('/products', z.object({
     fromInvoice: z.boolean().optional(), id: id.optional(), sku: z.string().trim().max(40).optional(), name, category: text, brand: text, specs: text, synonyms: text, baseUnit: z.string().trim().min(1).max(30),
     price: amount, proPrice: price, vatRate: z.number().int().min(0).max(100), minStock: amount, maxStock: amount, defaultLocationId: id.nullable().default(null), active: z.boolean().default(true),
@@ -139,6 +140,11 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
   get('/showroom/projects/:code', (ctx, r) => showroom.openProject(ctx, String(r.params.code), String(r.query.devis ?? '')));
   post('/showroom/projects/:code/quote', z.object({ id: opId, at: z.string().max(40), customerId: id.nullable(), lines: z.array(z.object({ productId: id, unitId: id.nullable(), qty, was: seen })).min(1).max(100),
     areas: z.array(z.array(amount.nullable()).max(20)).max(20), left: z.string().max(2000) }), (ctx, b, p) => showroom.quote(ctx, String(p.code), b));
+
+  /* The stock on the administrators' phones, away from the shop */
+  get('/remote-stock', ctx => remoteStock.overview(ctx));
+  post('/remote-stock/phones', z.object({ userId: id }), (ctx, b) => remoteStock.invite(ctx, b.userId));
+  post('/remote-stock/phones/:id/remove', none, (ctx, _b, p) => remoteStock.remove(ctx, String(p.id)));
 
   /* Stock */
   get('/layout', ctx => stock.layout(ctx));

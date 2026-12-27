@@ -1,22 +1,23 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { renderSVG } from 'uqr';
+import type { RemoteStockOverview } from '../../../server/remote-stock.ts';
 import { post, useApi, type Row } from '../api.ts';
 import { cards } from '../cards.ts';
-import { Badge, date, dateTime, Empty, Field, FormModal, Loading, LocationPicker, Num, Page, Tabs, useAction, useSession } from '../ui.tsx';
+import { Badge, date, dateTime, Empty, Field, FormModal, Loading, LocationPicker, Modal, Num, Page, Tabs, useAction, useSession } from '../ui.tsx';
 
 export const ACTIONS: Record<string, string> = { create: 'Création', update: 'Modification', save: 'Enregistrement', import: 'Import', transfer: 'Déplacement', adjust: 'Écart signalé', approve: 'Validation', reject: 'Refus', approved: 'Approbation', cancelled: 'Annulation', receive: 'Réception', submit: 'Envoi pour accord', return: 'Retour', pay: 'Paiement fournisseur', payment: 'Paiement client', open: 'Ouverture', close: 'Fermeture', cleared: 'Paiement confirmé', bounced: 'Impayé', download: 'Téléchargement', confirm: 'Validation', dismiss: 'Suppression', correct: 'Correction', read: 'Lecture', publish: 'Publication', unpublish: 'Retrait', quote: 'Devis' };
-const ENTITIES: Record<string, string> = { product: 'article', sale: 'vente', user: 'utilisateur', role: 'rôle', settings: 'réglages', cash: 'caisse', customer: 'client', supplier: 'fournisseur', order: 'commande', receipt: 'réception', adjustment: 'écart', count: 'inventaire', rack: 'rayon', site: 'site', expense: 'dépense', payment: 'paiement', backup: 'sauvegarde', document: 'document', showroom: 'showroom', showroom_sign: 'affiche du showroom', showroom_project: 'projet de client' };
+const ENTITIES: Record<string, string> = { product: 'article', sale: 'vente', user: 'utilisateur', role: 'rôle', settings: 'réglages', cash: 'caisse', customer: 'client', supplier: 'fournisseur', order: 'commande', receipt: 'réception', adjustment: 'écart', count: 'inventaire', rack: 'rayon', site: 'site', expense: 'dépense', payment: 'paiement', backup: 'sauvegarde', document: 'document', showroom: 'showroom', showroom_sign: 'affiche du showroom', showroom_project: 'projet de client', stock_phone: 'téléphone pour le stock en ligne' };
 
 export function Admin() {
   const { can } = useSession();
   const [params, setParams] = useSearchParams();
-  const tab = (params.get('onglet') ?? 'magasin') as 'magasin' | 'equipe' | 'journal';
+  const tab = (params.get('onglet') ?? 'magasin') as 'magasin' | 'equipe' | 'stock' | 'journal';
   const { data, error } = useApi(can('admin') ? '/admin' : null);
   if (!can('admin')) return <Page title="Réglages"><Loading error="Réservé à l'administrateur." /></Page>;
   if (!data) return <Page title="Réglages"><Loading error={error} /></Page>;
-  return <Page title="Réglages"><Tabs value={tab} onChange={v => setParams({ onglet: v })} items={[['magasin', 'Magasin'], ['equipe', 'Équipe et rôles'], ['journal', 'Journal']]} />
-    {tab === 'magasin' && <Shop data={data} />}{tab === 'equipe' && <Team data={data} />}{tab === 'journal' && <Journal />}</Page>;
+  return <Page title="Réglages"><Tabs value={tab} onChange={v => setParams({ onglet: v })} items={[['magasin', 'Magasin'], ['equipe', 'Équipe et rôles'], ['stock', 'Stock en ligne'], ['journal', 'Journal']]} />
+    {tab === 'magasin' && <Shop data={data} />}{tab === 'equipe' && <Team data={data} />}{tab === 'stock' && <RemoteStock />}{tab === 'journal' && <Journal />}</Page>;
 }
 
 function Shop({ data }: { data: Row }) {
@@ -54,6 +55,37 @@ function Phones({ addresses }: { addresses: string[] }) {
     <div><p>Reliez le téléphone au Wi-Fi du magasin, puis visez ce code avec son appareil photo. Il ouvre <b>{url}</b>, où la caméra peut scanner les articles.</p>
       <p className="sub">Le téléphone affiche un avertissement, parce que cette adresse appartient à votre magasin et pas à un site connu. Touchez « Paramètres avancés » ou « Afficher les détails », puis continuez vers le site.</p>
       {addresses.length > 1 && <Field label="Adresse du poste" hint="Si le code ne s'ouvre pas, essayez une autre adresse"><select value={address} onChange={e => setAddress(e.target.value)}>{[...new Set([address, ...addresses])].map(a => <option key={a}>{a}</option>)}</select></Field>}</div></div>}</div></section>;
+}
+
+/** The stock on an administrator's own phone, anywhere. The site holds a copy that can only be read. */
+function RemoteStock() {
+  const { user: me, toast } = useSession();
+  const { data, error, reload } = useApi<RemoteStockOverview>('/remote-stock');
+  const { run, busy } = useAction();
+  const [who, setWho] = useState<number | null>(null);
+  const [made, setMade] = useState<{ id: string; link: string } | null>(null);
+  const joined = !!made && !!data?.phones.find(p => p.id === made.id)?.joinedAt;
+  useEffect(() => { if (!made) return; const t = setInterval(reload, 3000); return () => clearInterval(t); }, [made, reload]);
+  useEffect(() => { if (joined) { setMade(null); toast('Téléphone relié'); } }, [joined]);
+  if (!data) return <Loading error={error} />;
+  const user = who ?? (data.admins.some(a => a.id === me.id) ? me.id : data.admins[0]!.id);
+  return <>
+    {!data.url && <div className="notice warn">Le stock en ligne passe par le site du showroom, qui n'est pas encore relié. <Link to="/showroom?onglet=reglages">Le relier</Link></div>}
+    {data.url && data.error && <div className="notice bad" role="alert">{data.error} Les téléphones gardent la dernière copie envoyée. HouijiStore réessaie chaque minute.</div>}
+    {data.url && data.local && <div className="notice warn">L'adresse {data.url} ne s'ouvre que dans le magasin ou sur ce poste.</div>}
+    <section className="sheet"><header><h2>Voir le stock hors du magasin</h2></header><div className="body">
+      <p>Un administrateur voit les articles et leurs quantités sur son téléphone, où qu'il soit, même quand ce poste est éteint. Il ne peut rien modifier. Les prix, les coûts, les clients et les fournisseurs ne sont pas envoyés.</p>
+      <div className="toolbar" style={{ margin: '14px 0 0' }}><select aria-label="Pour quel administrateur" value={user} onChange={e => setWho(Number(e.target.value))}>{data.admins.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+        <button className="primary" disabled={busy || !data.url} onClick={() => run(async () => { setMade(await post('/remote-stock/phones', { userId: user }, 60_000)); reload(); })}>Relier un téléphone</button></div></div></section>
+    <section className="sheet scroll" ref={cards}><header><h2>Téléphones reliés</h2>{data.phones.length > 0 && data.sentAt && <span className="sub">Stock envoyé le {dateTime(data.sentAt)}</span>}</header>
+      {data.phones.length ? <table><tbody>{data.phones.map(p => <tr key={p.id}><td>{p.user}<span className="sub">{p.joinedAt ? `Relié le ${dateTime(p.joinedAt)}` : `Lien valable jusqu'au ${dateTime(p.until)}`}</span></td>
+        <td>{p.joinedAt ? p.seenAt && <span className="sub">Utilisé le {dateTime(p.seenAt)}, à une heure près</span> : <Badge tone="warn">En attente</Badge>}</td>
+        <td className="r"><button className="danger" disabled={busy} onClick={() => { if (confirm(`Retirer ce téléphone de ${p.user} ? Il ne verra plus le stock.`)) run(async () => { const { done } = await post<{ done: boolean }>(`/remote-stock/phones/${p.id}/remove`, {}, 60_000); reload(); toast(done ? 'Téléphone retiré' : "Téléphone retiré ici. Il voit encore la dernière copie jusqu'à ce que le site réponde.", !done); }); }}>Retirer</button></td></tr>)}</tbody></table>
+        : <Empty title="Aucun téléphone relié">Le stock n'est pas envoyé en ligne.</Empty>}</section>
+    {made && <Modal title="Relier un téléphone" onClose={() => setMade(null)}><div className="phones">
+      <img alt="Code à scanner avec le téléphone de l'administrateur" src={`data:image/svg+xml,${encodeURIComponent(renderSVG(made.link))}`} />
+      <div><p>Visez ce code avec l'appareil photo du téléphone, puis touchez « Relier ce téléphone ».</p><p className="sub">Le code sert une seule fois, pendant 15 minutes. Ne l'envoyez à personne d'autre.</p><p><button onClick={() => run(async () => { await navigator.clipboard.writeText(made.link).catch(() => { throw new Error('Ce navigateur ne permet pas de copier. Scannez le code.'); }); toast('Lien copié'); })}>Copier le lien</button></p></div></div></Modal>}
+  </>;
 }
 
 function Team({ data }: { data: Row }) {

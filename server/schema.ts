@@ -306,4 +306,10 @@ CREATE INDEX showroom_projects_opened ON showroom_projects(opened_at);
 CREATE TABLE showroom_quotes (draft_id INTEGER PRIMARY KEY REFERENCES drafts(id), code TEXT NOT NULL REFERENCES showroom_projects(code), project TEXT NOT NULL) STRICT;
 CREATE INDEX showroom_quotes_code ON showroom_quotes(code);
 INSERT INTO showroom_quotes SELECT draft_id, code, project FROM showroom_projects WHERE draft_id IS NOT NULL;
+`, `
+/* Phones of administrators that may read the stock on the site. "invite" is the hash of the link that joins one, valid once. The site ends it by its own clock; "until" is only shown. */
+CREATE TABLE stock_phones (
+  id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), invite TEXT NOT NULL, until TEXT NOT NULL, created_at TEXT NOT NULL,
+  joined_at TEXT, seen_at TEXT, removed_at TEXT
+) STRICT;
 `];
