@@ -11,6 +11,8 @@ import { home, markReviewed } from '../server/reports.ts';
 import * as sales from '../server/sales.ts';
 import { migrations } from '../server/schema.ts';
 import * as stock from '../server/stock.ts';
+import { DEFAULT_TEMPLATE, templateFor } from '../shared/invoice-template.ts';
+import { linesWithoutVat, vatOf } from '../shared/units.ts';
 import { DT, uid, world } from './helpers.ts';
 import { folder } from './server.ts';
 
@@ -228,6 +230,34 @@ test('an old invoice does not change with the customer, the shop or the article'
   saveProduct(w.admin, { ...listProducts(w.admin, [p])[0]!, sku: 'P2', name: 'Masse', vatRate: 7, price: DT });
   assert.deepEqual(paper(), before);
   assert.equal((sales.saleDetail(w.admin, sales.createSale(w.admin, w.sale(p, DT, DT, { customerId })).id) as any).customer, 'Autre');
+});
+
+test('an invoice keeps the look it was made with', () => {
+  const w = world(), p = w.product({}), customerId = w.customer();
+  const sell = () => sales.createSale(w.admin, w.sale(p, DT, DT, { customerId, docType: 'invoice' })).id;
+  const look = (id: string) => (sales.saleDetail(w.admin, id) as any).shop.invoiceTemplate;
+  const first = sell();
+  w.db.run(`INSERT INTO settings VALUES ('invoiceTemplate', '{"color":"#123456","invoiceNote":"Payable à 30 jours"}')`);
+  assert.deepEqual(look(first), DEFAULT_TEMPLATE);
+  const second = sell(), template = { ...DEFAULT_TEMPLATE, color: '#123456', invoiceNote: 'Payable à 30 jours' };
+  assert.deepEqual(look(second), template);
+  w.db.run(`UPDATE settings SET value = '{}' WHERE key = 'invoiceTemplate'`);
+  assert.deepEqual(look(second), template);
+});
+
+test('a test invoice of the demonstration never takes the template of the shop', () => {
+  const own = { ...DEFAULT_TEMPLATE, details: 'RC du magasin' };
+  assert.equal(templateFor('F-2026-0001', own), own);
+  assert.equal(templateFor('SPECIMEN-2026-11-01', own), DEFAULT_TEMPLATE);
+});
+
+test('lines without VAT add up to the total without VAT of the invoice', () => {
+  const lines = [...Array.from({ length: 7 }, () => ({ total: 1_000, vat_rate: 19 })), { total: 333, vat_rate: 7 }, { total: 5, vat_rate: 0 }];
+  const ht = linesWithoutVat(lines);
+  for (const v of vatOf(lines)) {
+    assert.equal(ht.filter((_, i) => lines[i]!.vat_rate === v.rate).reduce((a, x) => a + x, 0), v.ht);
+    assert.equal(v.ht + v.vat, lines.filter(l => l.vat_rate === v.rate).reduce((a, l) => a + l.total, 0));
+  }
 });
 
 test('an update freezes the papers of earlier sales, and brings goods back from removed shelves', t => {

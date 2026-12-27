@@ -11,6 +11,21 @@ export const costValue = (qty: number, unitCost: number) => Math.round((qty * un
 /** Quantity in the product's base unit for `qty` sold in a unit worth `factor` base units. */
 export const toBase = (qty: number, factor: number) => Math.round((qty * factor) / ONE);
 export const withoutVat = (ttc: number, rate: number) => Math.round((ttc * 100) / (100 + rate));
+/** The totals of each VAT rate, from prices that include it. */
+export function vatOf(lines: { total: number; vat_rate: number }[]) {
+  const totals = new Map<number, number>();
+  for (const l of lines) totals.set(l.vat_rate, (totals.get(l.vat_rate) ?? 0) + l.total);
+  return [...totals].map(([rate, ttc]) => { const ht = withoutVat(ttc, rate); return { rate, ht, vat: ttc - ht }; });
+}
+/** The total of each line without VAT. Each one takes the rounding left by those before it, so they add up to the totals of `vatOf`. */
+export function linesWithoutVat(lines: { total: number; vat_rate: number }[]) {
+  const sums = new Map<number, number>();
+  return lines.map(l => {
+    const before = sums.get(l.vat_rate) ?? 0, after = before + l.total;
+    sums.set(l.vat_rate, after);
+    return withoutVat(after, l.vat_rate) - withoutVat(before, l.vat_rate);
+  });
+}
 export const withVat = (ht: number, rate: number) => Math.round((ht * (100 + rate)) / 100);
 
 /** Reads "1,5", "1.5" or "1 250,500" as thousandths. Returns null when it is not a number. */

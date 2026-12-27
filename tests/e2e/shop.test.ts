@@ -347,6 +347,55 @@ test('a quote never becomes a sale at another price without a choice', async t =
   assert.deepEqual(errors, []);
 });
 
+test('the invoice template is set in the settings, then printed on invoices and quotes without losing what is required', async t => {
+  const { page, server, port, errors } = await shop(t);
+  await server.post('/settings', { shopName: 'Quincaillerie Test', address: 'Adresse exemple', taxId: '1234567/A', stampDuty: 1000, maxDiscount: 0, adjustmentLimit: 0, vatRate: 19 });
+  const { id: customerId } = await server.post('/customers', { name: 'Client exemple', kind: 'individual' });
+  const [hammer] = await server.get('/products');
+  const invoice = (id: string) => server.post('/sales', { id, docType: 'invoice', customerId, project: '', offline: false, lines: [{ productId: hammer.id, unitId: null, qty: 1000, unitPrice: 18_500 }], payments: [{ method: 'cash', amount: 19_500, reference: '', dueDate: null }] });
+  await invoice('avant-le-modele');
+  await page.goto(`http://localhost:${port}/reglages?onglet=facture`);
+  const preview = page.locator('.preview');
+  await preview.getByText('Prix TTC').waitFor();
+  await page.getByLabel('Logo').selectOption('center');
+  const [sheet, mark] = [(await preview.boundingBox())!, (await preview.locator('.logo').boundingBox())!];
+  assert.ok(Math.abs(sheet.x + sheet.width / 2 - mark.x - mark.width / 2) < 2);
+  await page.getByLabel('Logo').selectOption('none');
+  await page.getByLabel('Prix des lignes').selectOption('ht');
+  await page.getByLabel("Sous l'adresse du magasin").fill('RC : B000000');
+  await page.getByLabel('En bas des factures').fill('Payable à 30 jours');
+  await page.getByLabel('En bas des devis').fill('Devis gratuit');
+  await preview.getByText('Payable à 30 jours').waitFor();
+  assert.equal(await preview.locator('.logo').count(), 0);
+  await page.getByLabel("Papier de l'aperçu").selectOption('Devis');
+  await preview.getByText('Devis gratuit').waitFor();
+  assert.equal(await preview.getByText('Payable à 30 jours').count(), 0);
+  await page.getByLabel('Couleur des titres').fill('#ffee00');
+  assert.ok(await page.getByRole('button', { name: 'Enregistrer le modèle' }).isDisabled());
+  await page.getByLabel('Couleur des titres').fill('#0a5c7a');
+  await page.getByRole('button', { name: 'Enregistrer le modèle' }).click();
+  await page.getByText('Modèle enregistré').waitFor();
+  await invoice('apres-le-modele');
+  const paper = async (id: string) => {
+    await page.goto(`http://localhost:${port}/ventes/${id}`);
+    await page.evaluate(() => { window.print = () => {}; });
+    await page.getByRole('button', { name: 'Imprimer la facture' }).click();
+    return (await page.locator('.paper').textContent())!.replace(/\s/g, ' ');
+  };
+  const after = await paper('apres-le-modele');
+  for (const x of ['Quincaillerie Test', 'Adresse exemple', 'MF : 1234567/A', 'RC : B000000', 'Client exemple', 'Prix HT', '15,546', 'TVA 19 %', '2,954 DT', 'Timbre fiscal', '19,500 DT', 'Payable à 30 jours']) assert.ok(after.includes(x), `${x} in ${after}`);
+  const before = await paper('avant-le-modele');
+  assert.ok(before.includes('Prix TTC') && !before.includes('Payable'), before);
+  // The tax number does not go without a question.
+  await page.goto(`http://localhost:${port}/reglages`);
+  await page.getByLabel('Matricule fiscal').fill('');
+  const asked = page.waitForEvent('dialog').then(async d => { const m = d.message(); await d.dismiss(); return m; });
+  await page.getByRole('button', { name: 'Enregistrer les réglages' }).click();
+  assert.match(await asked, /le matricule fiscal/);
+  assert.equal((await server.get('/me')).settings.taxId, '1234567/A');
+  assert.deepEqual(errors, []);
+});
+
 test('a label shows the price of the unit that its code sells, and a shared code is refused', async t => {
   const { page, server, port, dir, errors } = await shop(t);
   const vis = { name: 'Vis', baseUnit: 'pièce', price: 100, vatRate: 19, minStock: 0, maxStock: 0, units: [{ name: 'boîte', factor: 200_000, price: 15_000 }, { name: 'sachet', factor: 50_000 }], barcodes: [{ code: '6190000000017', unitName: 'boîte' }] };

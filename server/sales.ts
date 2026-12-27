@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { formatMoney, lineTotal, toBase, withoutVat } from '../shared/units.ts';
+import { DEFAULT_TEMPLATE, isDefault } from '../shared/invoice-template.ts';
+import { formatMoney, lineTotal, toBase, vatOf } from '../shared/units.ts';
 import { audit, can, clock, dayStart, fail, need, nextNumber, now, once, settings, when, type Ctx, type Row, type Settings } from './db.ts';
 import { addPayment, cashIn, cashOut, customerBalance, limitCashOut, type Method } from './money.ts';
 import { ledger, unitOf } from './purchases.ts';
@@ -18,7 +19,8 @@ function identity(ctx: Ctx, details: object) {
   const data = JSON.stringify(details);
   return (ctx.db.get('SELECT id FROM identities WHERE data = ?', data)?.id ?? ctx.db.insert('INSERT INTO identities (data) VALUES (?)', data)) as number;
 }
-const seller = ({ shopName, address, phone, taxId, receiptFooter }: Settings) => ({ shopName, address, phone, taxId, receiptFooter });
+/** The template goes with the invoice, so a copy printed later is the same paper. Sales without one had the look of the start. */
+const seller = ({ shopName, address, phone, taxId, receiptFooter, invoiceTemplate }: Settings) => ({ shopName, address, phone, taxId, receiptFooter, ...(isDefault(invoiceTemplate) ? {} : { invoiceTemplate }) });
 
 /** What makes two requests the same sale. How and when it was sent does not count. */
 const digest = (s: SaleInput) => createHash('sha256').update(JSON.stringify([s.docType, s.customerId, s.lines.map(l => [l.productId, l.unitId, l.productId ? '' : l.label, l.qty, l.unitPrice]), s.payments.map(p => [p.method, p.amount])])).digest('base64url');
@@ -103,18 +105,15 @@ export function saleDetail(ctx: Ctx, id: string) {
     FROM sales s JOIN users u ON u.id = s.user_id LEFT JOIN customers c ON c.id = s.customer_id LEFT JOIN identities seller ON seller.id = s.seller_id LEFT JOIN identities buyer ON buyer.id = s.buyer_id WHERE s.id = ?`, id) ?? fail('Vente introuvable.', 'not_found', 404);
   const lines = ctx.db.all(`SELECT l.id, l.product_id, l.label, l.unit_name, l.factor, l.qty, l.unit_price, l.list_price, l.total, l.vat_rate, l.sku,
     COALESCE((SELECT SUM(qty) FROM return_lines WHERE sale_line_id = l.id), 0) AS returned FROM sale_lines l WHERE sale_id = ? ORDER BY l.id`, id);
-  const vat = [...Map.groupBy(lines, l => l.vat_rate)].map(([rate, ls]) => {
-    const ttc = ls.reduce((a, l) => a + l.total, 0);
-    const ht = withoutVat(ttc, rate);
-    return { rate, ht, vat: ttc - ht };
-  });
-  // The papers of a sale keep the names and addresses of that day.
+  const vat = vatOf(lines as { total: number; vat_rate: number }[]);
+  // The papers of a sale keep the names and addresses, and the look, of that day.
   const { seller: from, buyer, ...own } = sale;
+  const shop = from ? JSON.parse(from) : {};
   const to = JSON.parse(buyer);
   return {
     ...own as Row, customer: to.name, customer_address: to.address, customer_tax_id: to.taxId, customer_phone: to.phone, lines, vat,
     refundable: refundableCash(ctx, sale), origins: Object.fromEntries([...new Set(lines.map(l => l.product_id))].filter(Boolean).map(p => [p, origins(ctx, sale, p)])), payments: ctx.db.all('SELECT * FROM payments WHERE sale_id = ? ORDER BY id', id),
-    returns: ctx.db.all('SELECT * FROM returns WHERE sale_id = ? ORDER BY at', id), shop: { ...settings(ctx.db), ...(from ? JSON.parse(from) : {}) },
+    returns: ctx.db.all('SELECT * FROM returns WHERE sale_id = ? ORDER BY at', id), shop: { ...settings(ctx.db), ...shop, invoiceTemplate: { ...DEFAULT_TEMPLATE, ...shop.invoiceTemplate } },
   };
 }
 export function listSales(ctx: Ctx, from: string, to: string, q: string) {

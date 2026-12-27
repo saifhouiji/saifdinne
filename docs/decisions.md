@@ -294,3 +294,18 @@ A second entrance of the same program (`server/remote.ts`), on its own port and 
 *What it costs:* it stops when the PC or the shop's internet is off, and it needs a domain and a small program from Cloudflare on the PC.
 
 *Revisit when* someone must act from outside. It would need its own rules, permission by permission.
+
+## 37. The shop edits the look of its invoices, not what the law asks for
+
+**Status** · Saif asked on 2026-12-27 for a section in the settings where the shop's own template can be set up and edited later. The shop's paper has not been seen yet, so the section starts from the current look. The choices below are ours.
+
+- **A few settings with a preview, not a free page.** Logo, colour, prices of the lines, reference, and three texts. A free page (HTML or a drawing tool) could lose the tax number or the VAT without anyone noticing.
+- **Required details have no switch:** seller, tax number, customer, number, date, VAT by rate, stamp duty, total. Emptying the tax number, the address or the stamp in the settings asks first.
+- **An invoice keeps the look it was made with.** The template is stored with the name and address of the shop on the day of the sale, so a copy printed later is the same paper. No table changed.
+- **Quotes use the same template,** with their own text at the bottom. The sentence about the price of the day stays.
+- **Prices without VAT** are calculated from the prices with VAT, which stay the reference. Each line takes the rounding left by those before it, so the lines add up to the total. The unit price is rounded to the millime.
+- **Test invoices never take the template.** A number that starts with `SPECIMEN-` keeps the look of the start.
+
+*To confirm with the accountant:* whether the lines must show the price without VAT (article 18 of the VAT code asks for it), the amount of the stamp duty, and the numbering.
+
+*Revisit when* the shop's own paper arrives.

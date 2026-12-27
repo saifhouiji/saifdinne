@@ -109,6 +109,7 @@ On Linux or macOS, or to run from the source: `npm ci`, `npm run build`, then `n
 - **Caisse, clients, rapports:** till opening and closing, account statements, cheques and bills, margin, sleeping stock, requests not served.
 - **Corrections:** the administrator can correct or cancel a payment, an expense, a withdrawal, an opening balance or the debt of a delivery with **Corriger**, and set an average cost right. The first entry stays, the till follows, and **Journal** keeps the reason. A wrong payment method on a sale or a wrong opening amount of a till cannot be corrected yet.
 - **Showroom:** a tile ticked **Afficher dans le showroom** can be tried in 3D by customers on their own phone. Optional, off by default: their choice comes back as a QR code, ready for a quote. See [The showroom](#the-showroom).
+- **Réglages, Modèle de facture:** logo, colour, prices with or without VAT, and texts of invoices and quotes, with a preview and a test print. What an invoice must carry has no switch. An invoice already made keeps its look.
 - **Réglages:** users, roles with 23 permissions, limits, activity log. A change of VAT rate or of the content of a box is logged with both values; when an employee makes it, the administrator finds it on the home page under **À vérifier**.
 
 ## The showroom
@@ -248,6 +249,7 @@ These are starting values, chosen so that the shop can work. The owner should co
 | Do customers see prices and availability in the showroom? | No | Showroom, Réglages du showroom |
 | Can customers leave a project for the seller? | No | Showroom, Réglages du showroom |
 | Are tiles of a project sold in whole boxes? | Yes when the article has a box. The seller can change the quantity | Not a setting |
+| Do the lines of an invoice show prices with or without VAT? | With VAT, and the total without VAT of each rate below. To confirm with the accountant: article 18 of the VAT code asks for the price without VAT | Réglages, Modèle de facture |
 | Who sees the stock away from the shop? | Administrators, on phones they have joined. Nobody until then | Réglages, Stock en ligne |
 | Who sees everything away from the shop? | Administrators, reading only. Nobody until the tunnel is set up | Cloudflare Access, and the role in Réglages |
 | Who sees supplier prices on orders? | Those who prepare or approve orders. Someone who only receives does not | Role permission "Préparer les commandes fournisseurs" |

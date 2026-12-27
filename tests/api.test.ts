@@ -35,6 +35,18 @@ test('an employee cannot reach costs, finance or administration', async () => {
   assert.ok(!('receivables' in (await call('GET', '/home', undefined, employee)).body));
 });
 
+test('only an administrator changes the invoice template, and a colour too pale to print is refused', async () => {
+  const { call, admin } = await start();
+  await call('POST', '/users', { name: 'Employé', username: 'employe', password: 'motdepasse', roleId: 2, active: true }, admin);
+  const employee = (await call('POST', '/login', { username: 'employe', password: 'motdepasse' })).cookie;
+  const template = { logo: 'center', color: '#0a5c7a', details: 'RC exemple', prices: 'ht', sku: false, invoiceNote: '', quoteNote: 'Merci' };
+  assert.equal((await call('POST', '/settings/invoice', template, employee)).status, 403);
+  assert.equal((await call('POST', '/settings/invoice', { ...template, color: '#ffff00' }, admin)).status, 400);
+  assert.deepEqual((await call('POST', '/settings/invoice', template, admin)).body.invoiceTemplate, template);
+  // The other settings are saved on their own page and leave the template alone.
+  assert.deepEqual((await call('POST', '/settings', { shopName: 'x', stampDuty: 0, maxDiscount: 0, adjustmentLimit: 0, vatRate: 19 }, admin)).body.invoiceTemplate, template);
+});
+
 test('a deactivated account is signed out at once, and one administrator must remain', async () => {
   const { call, admin } = await start();
   const u = { name: 'Employé', username: 'employe', password: 'motdepasse', roleId: 2, active: true };

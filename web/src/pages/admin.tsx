@@ -4,20 +4,21 @@ import { renderSVG } from 'uqr';
 import type { RemoteStockOverview } from '../../../server/remote-stock.ts';
 import { post, useApi, type Row } from '../api.ts';
 import { cards } from '../cards.ts';
+import { InvoiceLook } from './invoice-template.tsx';
 import { Badge, date, dateTime, Empty, Field, FormModal, Loading, LocationPicker, Modal, Num, Page, Tabs, useAction, useSession } from '../ui.tsx';
 
 export const ACTIONS: Record<string, string> = { create: 'Création', update: 'Modification', save: 'Enregistrement', import: 'Import', transfer: 'Déplacement', adjust: 'Écart signalé', approve: 'Validation', reject: 'Refus', approved: 'Approbation', cancelled: 'Annulation', receive: 'Réception', submit: 'Envoi pour accord', return: 'Retour', pay: 'Paiement fournisseur', payment: 'Paiement client', open: 'Ouverture', close: 'Fermeture', cleared: 'Paiement confirmé', bounced: 'Impayé', download: 'Téléchargement', confirm: 'Validation', dismiss: 'Suppression', correct: 'Correction', read: 'Lecture', publish: 'Publication', unpublish: 'Retrait', quote: 'Devis', login: 'Connexion' };
-const ENTITIES: Record<string, string> = { product: 'article', sale: 'vente', user: 'utilisateur', role: 'rôle', settings: 'réglages', cash: 'caisse', customer: 'client', supplier: 'fournisseur', order: 'commande', receipt: 'réception', adjustment: 'écart', count: 'inventaire', rack: 'rayon', site: 'site', expense: 'dépense', payment: 'paiement', backup: 'sauvegarde', document: 'document', showroom: 'showroom', showroom_sign: 'affiche du showroom', showroom_project: 'projet de client', stock_phone: 'téléphone pour le stock en ligne', remote: 'hors du magasin' };
+const ENTITIES: Record<string, string> = { product: 'article', sale: 'vente', user: 'utilisateur', role: 'rôle', settings: 'réglages', invoice_template: 'modèle de facture', cash: 'caisse', customer: 'client', supplier: 'fournisseur', order: 'commande', receipt: 'réception', adjustment: 'écart', count: 'inventaire', rack: 'rayon', site: 'site', expense: 'dépense', payment: 'paiement', backup: 'sauvegarde', document: 'document', showroom: 'showroom', showroom_sign: 'affiche du showroom', showroom_project: 'projet de client', stock_phone: 'téléphone pour le stock en ligne', remote: 'hors du magasin' };
 
 export function Admin() {
   const { sees, remote } = useSession();
   const [params, setParams] = useSearchParams();
-  const tab = (remote && params.get('onglet') === 'stock' ? 'magasin' : params.get('onglet') ?? 'magasin') as 'magasin' | 'equipe' | 'stock' | 'journal';
+  const tab = (remote && params.get('onglet') === 'stock' ? 'magasin' : params.get('onglet') ?? 'magasin') as 'magasin' | 'facture' | 'equipe' | 'stock' | 'journal';
   const { data, error } = useApi(sees('admin') ? '/admin' : null);
   if (!sees('admin')) return <Page title="Réglages"><Loading error="Réservé à l'administrateur." /></Page>;
   if (!data) return <Page title="Réglages"><Loading error={error} /></Page>;
-  return <Page title="Réglages"><Tabs value={tab} onChange={v => setParams({ onglet: v })} items={[['magasin', 'Magasin'], ['equipe', 'Équipe et rôles'], ...(remote ? [] : [['stock', 'Stock en ligne'] as ['stock', string]]), ['journal', 'Journal']]} />
-    {tab === 'magasin' && <Shop data={data} />}{tab === 'equipe' && <Team data={data} />}{tab === 'stock' && !remote && <RemoteStock />}{tab === 'journal' && <Journal />}</Page>;
+  return <Page title="Réglages"><Tabs value={tab} onChange={v => setParams({ onglet: v })} items={[['magasin', 'Magasin'], ['facture', 'Modèle de facture'], ['equipe', 'Équipe et rôles'], ...(remote ? [] : [['stock', 'Stock en ligne'] as ['stock', string]]), ['journal', 'Journal']]} />
+    {tab === 'magasin' && <Shop data={data} />}{tab === 'facture' && <InvoiceLook />}{tab === 'equipe' && <Team data={data} />}{tab === 'stock' && !remote && <RemoteStock />}{tab === 'journal' && <Journal />}</Page>;
 }
 
 function Shop({ data }: { data: Row }) {
@@ -26,7 +27,9 @@ function Shop({ data }: { data: Row }) {
   const { data: plan } = useApi('/layout');
   const { run, busy } = useAction();
   const bind = (k: 'shopName' | 'address' | 'phone' | 'taxId' | 'receiptFooter') => ({ value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) });
-  return <><form onSubmit={e => { e.preventDefault(); run(async () => { await post('/settings', f); reloadMe(); toast('Réglages enregistrés'); }); }}><fieldset disabled={remote} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><div className="cols">
+  // Required on an invoice, so they do not go by a slip of the hand.
+  const lost = [settings.taxId && !f.taxId.trim() && 'le matricule fiscal', settings.address && !f.address.trim() && "l'adresse", settings.stampDuty > 0 && !f.stampDuty && 'le timbre fiscal'].filter(Boolean).join(', ');
+  return <><form onSubmit={e => { e.preventDefault(); if (lost && !confirm(`Les prochaines factures n'auront plus : ${lost}. Continuer ?`)) return; run(async () => { await post('/settings', f); reloadMe(); toast('Réglages enregistrés'); }); }}><fieldset disabled={remote} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><div className="cols">
     <section className="sheet"><header><h2>Sur les tickets et factures</h2></header><div className="body grid"><Field wide label="Nom du magasin"><input required {...bind('shopName')} /></Field><Field wide label="Adresse"><input {...bind('address')} /></Field><Field label="Téléphone"><input {...bind('phone')} /></Field><Field label="Matricule fiscal"><input {...bind('taxId')} /></Field><Field wide label="Bas du ticket"><input {...bind('receiptFooter')} /></Field></div></section>
     <section className="sheet"><header><h2>Règles</h2></header><div className="body grid">
       <Field label="Remise maximum sans accord (%)" hint="Au-delà, il faut l'autorisation"><input className="num" type="number" min={0} max={100} value={f.maxDiscount} onChange={e => setF({ ...f, maxDiscount: Number(e.target.value) })} /></Field>

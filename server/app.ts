@@ -6,6 +6,7 @@ import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { ALL_PERMISSIONS, PERMISSIONS, type Permission } from '../shared/permissions.ts';
 import { DOC_KINDS } from '../shared/documents.ts';
+import { readable } from '../shared/invoice-template.ts';
 import { FINISHES, keys, MOTIFS, ROLES, USES } from '../shared/showroom.ts';
 import { formatQty } from '../shared/units.ts';
 import * as auth from './auth.ts';
@@ -31,6 +32,7 @@ const COOKIE = 'rackwell';
 const id = z.number().int().positive();
 const opId = z.string().min(8).max(64);
 const text = z.string().trim().max(500).default('');
+const note = z.string().trim().max(1500).default('');
 const name = z.string().trim().min(1, 'Le nom est obligatoire.').max(200);
 const amount = z.number().int().min(0).max(1e12);
 /** The price and the content of a unit, as the seller saw them. */
@@ -276,6 +278,15 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
     db.tx(() => {
       for (const [k, v] of Object.entries(b)) db.run('INSERT OR REPLACE INTO settings VALUES (?,?)', k, JSON.stringify(v));
       audit(ctx, 'update', 'settings', null, b);
+    });
+    return settings(db);
+  });
+  post('/settings/invoice', z.object({ logo: z.enum(['left', 'center', 'none']), color: z.string().regex(/^#[0-9a-f]{6}$/i, "Cette couleur n'est pas valable.").refine(readable, 'Cette couleur est trop claire pour être lue une fois imprimée.'), details: text, prices: z.enum(['ttc', 'ht']), sku: z.boolean(),
+    invoiceNote: note, quoteNote: note }), (ctx, b) => {
+    need(ctx, 'admin');
+    db.tx(() => {
+      db.run('INSERT OR REPLACE INTO settings VALUES (?,?)', 'invoiceTemplate', JSON.stringify(b));
+      audit(ctx, 'update', 'invoice_template', null, b);
     });
     return settings(db);
   });

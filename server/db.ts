@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { ALL_PERMISSIONS, EMPLOYEE_PERMISSIONS } from '../shared/permissions.ts';
 import { migrations } from './schema.ts';
+import { DEFAULT_TEMPLATE } from '../shared/invoice-template.ts';
 
 export type Row = Record<string, any>;
 
@@ -129,9 +130,10 @@ export const DEFAULT_SETTINGS = {
   costTolerance: 5,
   /** Where returned goods go. Null: back to the shelves they were sold from. */
   returnLocationId: null as number | null,
+  invoiceTemplate: DEFAULT_TEMPLATE,
 };
 export type Settings = typeof DEFAULT_SETTINGS;
 export function settings(db: Db): Settings {
   const stored = Object.fromEntries(db.all('SELECT key, value FROM settings').map(r => [r.key, JSON.parse(r.value)]));
-  return { ...DEFAULT_SETTINGS, ...stored };
+  return { ...DEFAULT_SETTINGS, ...stored, invoiceTemplate: { ...DEFAULT_TEMPLATE, ...stored.invoiceTemplate } };
 }
