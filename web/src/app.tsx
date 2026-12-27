@@ -95,7 +95,7 @@ function Shell({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
   const session = useMemo(() => {
     const perms = new Set(user.permissions), remote = !!me.remote;
     return {
-      user, settings: me.settings!, securePort: me.securePort ?? null, projects: !!me.projects, reloadMe, remote, sees: (p: Permission) => perms.has(p), can: (p: Permission) => perms.has(p) && (!remote || LOOKING.includes(p)),
+      user, settings: me.settings!, securePort: me.securePort ?? null, projects: !!me.projects, demo: !!me.demo, reloadMe, remote, sees: (p: Permission) => perms.has(p), can: (p: Permission) => perms.has(p) && (!remote || LOOKING.includes(p)),
       toast: (text: string, bad?: boolean) => {
         const id = Math.random();
         setToasts(t => [...t.slice(-2), { id, text, bad }]);

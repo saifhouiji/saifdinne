@@ -74,7 +74,7 @@ test('nothing can be changed from outside, whatever the route', async t => {
   const open = routes.filter(([m]) => m === 'GET').map(([, url]) => url);
   const refused = [];
   for (const url of open) if ((await s.outside('GET', url.replace(/:\w+/g, '1'), { cookie })).code === 'read_only') refused.push(url);
-  assert.deepEqual(refused.sort(), ['/api/backup', '/api/health', '/api/print/next', '/api/remote-stock', '/api/showroom/projects/:code']);
+  assert.deepEqual(refused.sort(), ['/api/backup', '/api/health', '/api/print/next', '/api/remote-stock', '/api/showroom/projects/:code', '/api/specimens']);
   // Other ways to write the same address.
   for (const url of ['/api//backup', '/api/%62ackup', '/api/backup/', '/API/backup', '/api/x/../backup']) assert.ok((await s.outside('GET', url, { cookie })).status >= 400, url);
   for (const method of ['PUT', 'PATCH', 'DELETE']) assert.ok((await s.outside(method, '/api/products', { cookie })).status >= 400);

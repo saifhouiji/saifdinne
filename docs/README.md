@@ -16,6 +16,8 @@ npm run demo
 
 Open http://localhost:3000 and sign in as `patron` (administrator) or `vendeur` (employee), password `demo1234`. All demo data is invented and is recreated at each start.
 
+To fill a month for a test, sign in as `patron` and open **Réglages**, then **Factures d'essai**. Choose the month, the total, how much each day and the total may vary, and the articles. The demo makes one invoice a day, each marked "SPÉCIMEN, sans valeur" on screen and on paper. **Supprimer le mois** erases them and puts stock and reports back. This does not exist in an installed HouijiStore.
+
 To try it with a phone on the same Wi-Fi, use `npm run demo:phones` and accept the Windows firewall question. Then open **Réglages** on the PC and scan the code under **Téléphones**. Anyone on that Wi-Fi can open the demo meanwhile.
 
 ## Install in the shop

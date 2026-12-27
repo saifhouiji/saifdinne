@@ -3,17 +3,26 @@ import JsBarcode from 'jsbarcode';
 import { useEffect, useRef } from 'react';
 import type { Product, Row, Settings } from './api.ts';
 import { listPrice } from './price.ts';
+import { isSpecimen, SPECIMEN_MARK, SPECIMEN_SHOP } from '../../shared/specimen.ts';
 import { codeKey } from '../../shared/codes.ts';
 import { Logo } from './logo.tsx';
 import { date, dateTime, dt, METHODS, qu } from './ui.tsx';
+
+/** Across the whole page, and again on each printed page. Text, not a background, because browsers leave backgrounds out when they print. */
+export function SpecimenMark() {
+  return <div className="specimen" role="img" aria-label={SPECIMEN_MARK}>{Array.from({ length: 5 }, (_, i) => <span key={i}>{SPECIMEN_MARK}</span>)}</div>;
+}
 
 function Shop({ shop }: { shop: Settings }) {
   return <><div className="big">{shop.shopName}</div>{shop.address && <div>{shop.address}</div>}{shop.phone && <div>Tél. {shop.phone}</div>}{shop.taxId && <div>MF : {shop.taxId}</div>}</>;
 }
 
-export function Ticket({ sale, shop }: { sale: Row; shop: Settings }) {
+export function Ticket({ sale, shop: own }: { sale: Row; shop: Settings }) {
+  // A test invoice never carries the name or the logo of the shop, whoever asks for the paper.
+  const test = isSpecimen(sale.number), shop = test ? { ...own, ...SPECIMEN_SHOP } : own;
   return <>
-    <div className="center"><Logo /><Shop shop={shop} /></div>
+    {test && <SpecimenMark />}
+    <div className="center">{test ? <div className="big">{SPECIMEN_MARK}</div> : <Logo />}<Shop shop={shop} /></div>
     <p className="split" style={{ marginTop: 8 }}><span>{sale.number}</span><span>{dateTime(sale.at)}</span></p>
     {sale.customer && <p>Client : {sale.customer}</p>}
     <table><tbody>{sale.lines.map((l: Row, i: number) => <tr key={i}><td>{l.label}<br />{qu(l.qty, l.unit_name)} × {dt(l.unit_price, false)}</td><td className="r">{dt(l.total, false)}</td></tr>)}</tbody></table>
@@ -24,11 +33,13 @@ export function Ticket({ sale, shop }: { sale: Row; shop: Settings }) {
   </>;
 }
 
-export function Invoice({ sale, shop, title }: { sale: Row; shop: Settings; title: string }) {
+export function Invoice({ sale, shop: own, title: name }: { sale: Row; shop: Settings; title: string }) {
+  const test = isSpecimen(sale.number), shop = test ? { ...own, ...SPECIMEN_SHOP } : own, title = test ? SPECIMEN_MARK : name;
   // The number is given when the sale reaches the server, so the invoice carries that date.
   const issued = sale.recorded_at ?? sale.at;
   return <>
-    <div className="split"><div><Logo /><Shop shop={shop} /></div><div style={{ textAlign: 'right' }}><div className="big">{title}</div><div>{sale.number}</div><div>{date(issued)}</div>{date(issued) !== date(sale.at) && <div>Vente du {date(sale.at)}</div>}</div></div>
+    {test && <SpecimenMark />}
+    <div className="split"><div>{!test && <Logo />}<Shop shop={shop} /></div><div style={{ textAlign: 'right' }}><div className="big">{title}</div><div>{sale.number}</div><div>{date(issued)}</div>{date(issued) !== date(sale.at) && <div>Vente du {date(sale.at)}</div>}</div></div>
     {sale.customer && <div style={{ margin: '20px 0 8px' }}><b>{sale.customer}</b>{sale.customer_address && <div>{sale.customer_address}</div>}{sale.customer_tax_id && <div>MF : {sale.customer_tax_id}</div>}{sale.project && <div>Chantier : {sale.project}</div>}</div>}
     <table><thead><tr><th>Désignation</th><th className="r">Quantité</th><th className="r">Prix TTC</th><th className="r">TVA</th><th className="r">Total TTC</th></tr></thead>
       <tbody>{sale.lines.map((l: Row, i: number) => <tr key={i}><td>{l.label}{l.sku && ` (${l.sku})`}</td><td className="r">{qu(l.qty, l.unit_name)}</td><td className="r">{dt(l.unit_price, false)}</td><td className="r">{l.vat_rate} %</td><td className="r">{dt(l.total, false)}</td></tr>)}</tbody></table>

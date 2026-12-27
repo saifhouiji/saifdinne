@@ -23,6 +23,7 @@ import * as reports from './reports.ts';
 import * as sales from './sales.ts';
 import { RemoteStock } from './remote-stock.ts';
 import { articleOf, photoOf, saveArticle, Showroom, takesProjects } from './showroom.ts';
+import { createSpecimens, deleteSpecimens, isDemo, listSpecimens } from './specimen.ts';
 import * as stock from './stock.ts';
 
 z.config(z.locales.fr());
@@ -87,7 +88,7 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
   app.get('/api/health', async () => { db.get('SELECT COUNT(*) FROM settings'); return { ok: true, version: VERSION }; });
   app.get('/api/me', async req => {
     const remote = isRemote(req), found = auth.userFromToken(db, req.cookies[COOKIE]), user = remote && !found?.permissions.has('admin') ? null : found;
-    return { remote, setup: !remote && auth.needsSetup(db), user: user && { id: user.id, name: user.name, permissions: [...user.permissions] }, settings: user ? settings(db) : null, securePort: opts.securePort ?? null, projects: !!user && takesProjects(db) };
+    return { remote, setup: !remote && auth.needsSetup(db), user: user && { id: user.id, name: user.name, permissions: [...user.permissions] }, settings: user ? settings(db) : null, securePort: opts.securePort ?? null, projects: !!user && takesProjects(db), demo: isDemo(db) };
   });
   app.post('/api/setup', async (req, reply) => {
     const b = z.object({ name, username, password, shopName: name }).parse(req.body);
@@ -279,6 +280,12 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
     });
     return settings(db);
   });
+
+  /* Test invoices, refused everywhere but in the demonstration */
+  const month = z.string().regex(/^20\d\d-(0[1-9]|1[0-2])$/, "Ce mois n'est pas valable."), percent = z.number().int().min(1).max(90);
+  get('/specimens', ctx => listSpecimens(ctx));
+  post('/specimens', z.object({ month, total: paid.max(1e10), dailyVariation: percent.default(20), totalVariation: percent.default(10), productIds: z.array(id).min(1, 'Choisissez au moins un article.').max(100_000).nullable().default(null) }), (ctx, b) => createSpecimens(ctx, b));
+  post('/specimens/:month/delete', none, (ctx, _b, p) => deleteSpecimens(ctx, month.parse(p.month)));
 
   /* Files */
   app.get('/api/export/products.csv', async (req, reply) => {
