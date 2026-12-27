@@ -57,6 +57,7 @@ main { min-width: 0; }
 .page.wide { max-width: none; }
 .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.banner.look { background: var(--line-soft); color: inherit; }
 .banner { background: var(--warn-soft); color: var(--warn); padding: 9px 28px; font-weight: 560; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 
 /* Pieces */

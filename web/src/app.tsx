@@ -21,6 +21,10 @@ import { Field, Loading, SessionContext } from './ui.tsx';
 
 const Plan = lazy(() => import('./pages/plan.tsx'));
 
+/** All that `can` allows from outside the shop: the server refuses the rest. */
+const LOOKING: Permission[] = ['costs.view', 'finance.view'];
+/** Selling and the page of the printers have nothing to show to someone who only looks. */
+const AT_SHOP = ['/vente', '/impression'];
 const NAV: [string, string, typeof Home, Permission | null][] = [
   ['/', 'Accueil', Home, null], ['/vente', 'Comptoir', ShoppingCart, 'sales.sell'], ['/caisse', 'Caisse', Wallet, 'cash.use'], ['/ventes', 'Ventes', Receipt, 'sales.sell'],
   ['/articles', 'Articles', Boxes, null], ['/achats', 'Achats', Truck, 'stock.receive'], ['/stock', 'Stock', ClipboardList, 'stock.move'], ['/plan', 'Plan', MapIcon, null],
@@ -35,7 +39,7 @@ export function App() {
       const m = await fetchMe();
       setMe(m);
       setError('');
-      if (m.user) localStorage.setItem('me', JSON.stringify(m)); else localStorage.removeItem('me');
+      if (m.user && !m.remote) localStorage.setItem('me', JSON.stringify(m)); else localStorage.removeItem('me');
     } catch (e) {
       const saved = localStorage.getItem('me');
       if (isOffline(e) && saved) setMe(JSON.parse(saved)); else setError((e as Error).message);
@@ -53,11 +57,11 @@ export function App() {
   if (error) return <div className="gate"><form onSubmit={e => { e.preventDefault(); load(); }}><h1>Connexion impossible</h1><p>{error}</p><button className="primary">Réessayer</button></form></div>;
   if (!me) return <Loading />;
   if (me.setup) return <Gate setup onDone={load} />;
-  if (!me.user || !me.settings) return <Gate onDone={load} />;
+  if (!me.user || !me.settings) return <Gate remote={me.remote} onDone={load} />;
   return <Shell key={me.user.id} me={me} reloadMe={load} />;
 }
 
-function Gate({ setup, onDone }: { setup?: boolean; onDone: () => void }) {
+function Gate({ setup, remote, onDone }: { setup?: boolean; remote?: boolean; onDone: () => void }) {
   const [f, setF] = useState({ shopName: '', name: '', username: '', password: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -68,7 +72,7 @@ function Gate({ setup, onDone }: { setup?: boolean; onDone: () => void }) {
     try { await post(setup ? '/setup' : '/login', f); onDone(); } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   };
   return <div className="gate"><form onSubmit={submit}>
-    <div><Logo /><h1>{setup ? 'Bienvenue dans HouijiStore' : 'HouijiStore'}</h1><p className="sub">{setup ? "Créez le compte de l'administrateur. Vous ajouterez les employés ensuite." : 'Connectez-vous avec votre compte personnel.'}</p></div>
+    <div><Logo /><h1>{setup ? 'Bienvenue dans HouijiStore' : 'HouijiStore'}</h1><p className="sub">{setup ? "Créez le compte de l'administrateur. Vous ajouterez les employés ensuite." : remote ? 'Consultation hors du magasin, réservée aux administrateurs. Rien ne peut y être modifié.' : 'Connectez-vous avec votre compte personnel.'}</p></div>
     {setup && <><Field label="Nom du magasin"><input {...bind('shopName')} autoFocus /></Field><Field label="Votre nom"><input {...bind('name')} /></Field></>}
     <Field label="Identifiant"><input {...bind('username')} autoFocus={!setup} autoCapitalize="none" autoComplete="username" /></Field>
     <Field label="Mot de passe" hint={setup ? '8 caractères au minimum' : undefined}><input type="password" {...bind('password')} autoComplete={setup ? 'new-password' : 'current-password'} /></Field>
@@ -89,9 +93,9 @@ function Shell({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
   useEffect(() => { setMenu(false); }, [pathname]);
 
   const session = useMemo(() => {
-    const perms = new Set(user.permissions);
+    const perms = new Set(user.permissions), remote = !!me.remote;
     return {
-      user, settings: me.settings!, securePort: me.securePort ?? null, projects: !!me.projects, reloadMe, can: (p: Permission) => perms.has(p),
+      user, settings: me.settings!, securePort: me.securePort ?? null, projects: !!me.projects, reloadMe, remote, sees: (p: Permission) => perms.has(p), can: (p: Permission) => perms.has(p) && (!remote || LOOKING.includes(p)),
       toast: (text: string, bad?: boolean) => {
         const id = Math.random();
         setToasts(t => [...t.slice(-2), { id, text, bad }]);
@@ -126,7 +130,7 @@ function Shell({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', follow); window.removeEventListener('focus', follow); };
   }, []);
 
-  const items = NAV.filter(([to, , , p]) => !p || session.can(p) || (to === '/showroom' && session.projects && session.can('sales.sell')));
+  const items = NAV.filter(([to, , , p]) => (!session.remote || !AT_SHOP.includes(to)) && (!p || session.sees(p) || (to === '/showroom' && session.projects && session.can('sales.sell'))));
   const mine = waiting.filter(w => isOwn(w, user.id, shop));
   return <SessionContext.Provider value={session}>
     <div className="shell">
@@ -138,11 +142,12 @@ function Shell({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
           <button onClick={() => { if (mine.length && !confirm('Des ventes attendent encore d\'être envoyées depuis cet appareil. Se déconnecter quand même ?')) return; post('/logout').catch(() => {}).finally(() => { localStorage.removeItem('me'); location.assign('/'); }); }}><LogOut size={16} />Se déconnecter</button></div>
       </nav>
       <main>
-        {(!online || mine.length > 0) && <div className="banner" role="status">{!online ? 'Serveur injoignable. Le comptoir fonctionne encore : les ventes sont gardées sur cet appareil.' : ''} {mine.length > 0 && <NavLink to="/ventes">{mine.length} vente{mine.length > 1 ? 's' : ''} en attente d'envoi</NavLink>}</div>}
+        {session.remote && <div className="banner look" role="note">Hors du magasin : consultation seulement.</div>}
+        {(!online || mine.length > 0) && <div className="banner" role="status">{!online ? session.remote ? 'Le poste du magasin ne répond pas. Vérifiez qu\'il est allumé et relié à internet, puis rechargez la page.' : 'Serveur injoignable. Le comptoir fonctionne encore : les ventes sont gardées sur cet appareil.' : ''} {mine.length > 0 && <NavLink to="/ventes">{mine.length} vente{mine.length > 1 ? 's' : ''} en attente d'envoi</NavLink>}</div>}
         <Suspense fallback={<Loading />}>
           <Routes>
             <Route path="/" element={<HomePage />} />
-            <Route path="/vente" element={<Pos banner={!online || mine.length > 0} />} />
+            {!session.remote && <Route path="/vente" element={<Pos banner={!online || mine.length > 0} />} />}
             <Route path="/caisse" element={<Cash />} />
             <Route path="/ventes" element={<Sales />} />
             <Route path="/ventes/:id" element={<SalePage />} />
@@ -157,7 +162,7 @@ function Shell({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
             <Route path="/clients/:id" element={<CustomerPage />} />
             <Route path="/showroom" element={<ShowroomPage />} />
             <Route path="/showroom/projets/:code" element={<ProjectPage />} />
-            <Route path="/impression" element={<Printing />} />
+            {!session.remote && <Route path="/impression" element={<Printing />} />}
             <Route path="/rapports" element={<Reports />} />
             <Route path="/reglages" element={<Admin />} />
             <Route path="*" element={<Navigate to="/" replace />} />

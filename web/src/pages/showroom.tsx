@@ -21,52 +21,52 @@ const cm = (mm: number) => String(mm / 10).replace('.', ',');
 const qr = (text: string) => `data:image/svg+xml,${encodeURIComponent(renderSVG(text))}`;
 
 export function ShowroomPage() {
-  const { projects } = useSession();
+  const { projects, remote } = useSession();
   const [params, setParams] = useSearchParams();
   const { data, error, reload } = useApi<ShowroomOverview>('/showroom');
   // HouijiStore sends in the background: look again until the site has everything.
   const waiting = !!data?.url && !!data.manage && (!data.manage.upToDate || !!data.manage.error);
   useEffect(() => { if (!waiting) return; const t = setInterval(reload, 4000); return () => clearInterval(t); }, [waiting, reload]);
   if (!data) return <Page title="Showroom"><Loading error={error} /></Page>;
-  const m = data.manage, asked = params.get('onglet') as Tab | null, tab: Tab = !m ? 'projets' : asked && (projects || asked !== 'projets') ? asked : projects ? 'projets' : 'carreaux';
+  const m = data.manage, asked = params.get('onglet') as Tab | null, tab: Tab = !m ? 'projets' : asked && (projects || asked !== 'projets') && (!remote || asked !== 'reglages') ? asked : projects ? 'projets' : 'carreaux';
   return <Page title="Showroom" actions={data.url && <a className="button" href={data.url + (m?.signs.find(s => s.active) ? `#q=${m.signs.find(s => s.active)!.code}` : '')} target="_blank" rel="noreferrer">Voir comme un client</a>}>
-    {m && <Tabs value={tab} onChange={onglet => setParams({ onglet })} items={[...(projects ? [['projets', 'Projets des clients'] as [Tab, string]] : []), ['carreaux', 'Carreaux publiés'], ['affiches', 'Affiches et accès'], ['reglages', 'Réglages du showroom']]} />}
+    {m && <Tabs value={tab} onChange={onglet => setParams({ onglet })} items={[...(projects ? [['projets', 'Projets des clients'] as [Tab, string]] : []), ['carreaux', 'Carreaux publiés'], ['affiches', 'Affiches et accès'], ...(remote ? [] : [['reglages', 'Réglages du showroom'] as [Tab, string]])]} />}
     {m && data.url && m.error && <div className="notice bad" role="alert">{m.error} Le showroom garde la dernière version envoyée{m.sentAt && `, le ${dateTime(m.sentAt)}`}. HouijiStore réessaie chaque minute.</div>}
-    {!data.url && tab !== 'reglages' && <div className="notice warn">Le showroom n'est pas encore relié à HouijiStore. {m ? <Link to="/showroom?onglet=reglages">Le relier</Link> : "L'administrateur peut le faire ici."}</div>}
+    {!data.url && tab !== 'reglages' && <div className="notice warn">Le showroom n'est pas encore relié à HouijiStore. {remote ? '' : m ? <Link to="/showroom?onglet=reglages">Le relier</Link> : "L'administrateur peut le faire ici."}</div>}
     {tab === 'projets' && !projects && <Empty title="Rien à ouvrir ici" />}
     {tab === 'projets' && projects && <Projects data={data} />}
     {m && tab === 'carreaux' && <Tiles url={data.url} m={m} />}
     {m && tab === 'affiches' && <Signs url={data.url} m={m} />}
-    {m && tab === 'reglages' && <Site url={data.url} m={m} />}
+    {m && !remote && tab === 'reglages' && <Site url={data.url} m={m} />}
   </Page>;
 }
 
 function Projects({ data }: { data: ShowroomOverview }) {
   const navigate = useNavigate();
-  const { toast } = useSession();
+  const { toast, remote } = useSession();
   const [code, setCode] = useState('');
   const open = (text: string) => { const c = projectCode(text); if (c) navigate(`/showroom/projets/${c}`); return c; };
   return <>
-    <section className="sheet"><header><h2>Ouvrir le projet d'un client</h2></header><div className="body">
+    {!remote && <section className="sheet"><header><h2>Ouvrir le projet d'un client</h2></header><div className="body">
       <p>Le client touche « Montrer au vendeur » sur son téléphone. Scannez le code qui s'affiche, ou tapez-le.</p>
       <form className="toolbar" style={{ margin: '14px 0 0' }} onSubmit={e => { e.preventDefault(); if (!open(code)) toast("Ce n'est pas un code de projet. Il commence par PRJ.", true); }}>
         <input aria-label="Code du projet" placeholder="PRJ…" autoCapitalize="characters" autoComplete="off" autoFocus={!touch} value={code} onChange={e => setCode(e.target.value)} />
         <ScanButton label="Scanner le projet" onCode={text => (open(text) ? { ok: true, text, done: true } : { ok: false, text: "Ce n'est pas un code de projet." })} />
-        <button className="primary" disabled={!code.trim()}>Ouvrir</button></form></div></section>
-    <section className="sheet scroll" ref={cards}><header><h2>Derniers projets ouverts</h2></header>{data.projects.length ? <table><tbody>{data.projects.map(p => <tr key={p.code} className="click" onClick={() => navigate(`/showroom/projets/${p.code}`)}>
-      <td><Link to={`/showroom/projets/${p.code}`} onClick={e => e.stopPropagation()}>{p.code}</Link><span className="sub">{p.rooms.join(', ')}</span></td><td>{dateTime(p.openedAt)}<span className="sub">{p.user}</span></td>
+        <button className="primary" disabled={!code.trim()}>Ouvrir</button></form></div></section>}
+    <section className="sheet scroll" ref={cards}><header><h2>Derniers projets ouverts</h2></header>{data.projects.length ? <table><tbody>{data.projects.map(p => <tr key={p.code} className={remote ? undefined : 'click'} onClick={remote ? undefined : () => navigate(`/showroom/projets/${p.code}`)}>
+      <td>{remote ? p.code : <Link to={`/showroom/projets/${p.code}`} onClick={e => e.stopPropagation()}>{p.code}</Link>}<span className="sub">{p.rooms.join(', ')}</span></td><td>{dateTime(p.openedAt)}<span className="sub">{p.user}</span></td>
       <td className="r">{p.sale ? <Badge tone="good">Vendu, {p.sale}</Badge> : p.quote ? p.changed ? <Badge tone="warn">Changé depuis le devis {p.quote}</Badge> : <Badge>Devis {p.quote}</Badge> : <Badge tone="warn">Sans devis</Badge>}</td></tr>)}</tbody></table> : <Empty title="Aucun projet pour l'instant">Les projets que vous scannez s'affichent ici.</Empty>}</section></>;
 }
 
 function Tiles({ url, m }: { url: string; m: Manage }) {
-  const { print } = useSession();
+  const { print, remote } = useSession();
   const { run, busy } = useAction();
   const shown = m.tiles.filter(t => t.shown), sign = m.signs.find(s => s.active);
   return <>
     {m.problems.map(p => <div key={p.id} className="notice bad">« <Link to={`/articles/${p.id}`}>{p.name}</Link> » n'est pas publié. {p.error}</div>)}
     <section className="sheet scroll" ref={cards}><header><h2>{shown.length} carreau{shown.length > 1 ? 'x' : ''} dans le showroom</h2><div className="actions">
       <span className="sub">{!url ? '' : m.upToDate && m.sentAt ? `À jour depuis le ${dateTime(m.sentAt)}` : 'Envoi en cours'}</span>
-      {url && <button disabled={busy} onClick={() => run(() => post('/showroom/send', {}, 60_000))}>Envoyer maintenant</button>}</div></header>
+      {url && !remote && <button disabled={busy} onClick={() => run(() => post('/showroom/send', {}, 60_000))}>Envoyer maintenant</button>}</div></header>
       {m.tiles.length ? <table><tbody>{m.tiles.map(t => <tr key={t.id}><td style={{ width: 70 }}>{t.photo && <img className="tile-thumb" src={`/api/showroom/photos/${t.photo}`} alt="" loading="lazy" />}</td>
         <td><Link to={`/articles/${t.id}`}>{t.name}</Link><span className="sub">{t.sku} · {cm(t.width)} × {cm(t.height)} cm{t.role && ` · ${ROLES[t.role]}`}</span></td><td>{t.shown ? <Badge tone="good">Affiché</Badge> : <Badge>Retiré</Badge>}</td>
         <td className="r">{t.shown && url && sign && !m.local && <button onClick={() => print(<div className="tag qr-tag"><img src={qr(`${url}#q=${sign.code}&carreau=${encodeURIComponent(t.sku)}&article=${t.id}`)} alt="" /><div><b>{t.name}</b><div>{t.sku}</div><div>{cm(t.width)} × {cm(t.height)} cm</div><div>Scannez pour le voir posé</div></div></div>, 'label')}>Étiquette</button>}</td></tr>)}</tbody></table>
@@ -74,16 +74,16 @@ function Tiles({ url, m }: { url: string; m: Manage }) {
 }
 
 function Signs({ url, m }: { url: string; m: Manage }) {
-  const { print, toast } = useSession();
+  const { print, toast, remote } = useSession();
   const { run, busy } = useAction();
   const [adding, setAdding] = useState(false);
   const flip = (s: Sign) => { if (!s.active || confirm(`Désactiver « ${s.name} » ? Les clients entrés avec ce code ne verront plus le showroom.`)) run(() => post('/showroom/signs', { code: s.code, name: s.name, active: !s.active })); };
   return <>
     {m.local && <div className="notice warn">L'adresse {url} ne s'ouvre que dans le magasin ou sur ce poste. N'imprimez les affiches qu'une fois le showroom en ligne : le code contient l'adresse.</div>}
-    {!m.conf.open && <div className="notice warn">Le showroom est fermé : aucun code ne fonctionne. <Link to="/showroom?onglet=reglages">L'ouvrir</Link></div>}
-    <section className="sheet scroll" ref={cards}><header><h2>Affiches</h2><button className="primary" onClick={() => setAdding(true)}>Nouvelle affiche</button></header>
+    {!m.conf.open && <div className="notice warn">Le showroom est fermé : aucun code ne fonctionne. {!remote && <Link to="/showroom?onglet=reglages">L'ouvrir</Link>}</div>}
+    <section className="sheet scroll" ref={cards}><header><h2>Affiches</h2>{!remote && <button className="primary" onClick={() => setAdding(true)}>Nouvelle affiche</button>}</header>
       {m.signs.length ? <table><tbody>{m.signs.map(s => <tr key={s.code}><td>{url && s.active && <img className="tile-thumb" src={qr(`${url}#q=${s.code}`)} alt={`Code de l'affiche ${s.name}`} />}</td><td>{s.name}<span className="sub">Code {s.code}, créée le {dateTime(s.at)}</span></td><td>{s.active ? <Badge tone="good">Active</Badge> : <Badge>Désactivée</Badge>}</td>
-        <td className="r"><button disabled={!url || !s.active} onClick={() => print(<Poster url={`${url}#q=${s.code}`} logo={m.conf.logo} />, 'a4')}>Imprimer en A4</button> <button disabled={busy} className={s.active ? 'danger' : ''} onClick={() => flip(s)}>{s.active ? 'Désactiver' : 'Réactiver'}</button></td></tr>)}</tbody></table>
+        <td className="r"><button disabled={!url || !s.active} onClick={() => print(<Poster url={`${url}#q=${s.code}`} logo={m.conf.logo} />, 'a4')}>Imprimer en A4</button> {!remote && <button disabled={busy} className={s.active ? 'danger' : ''} onClick={() => flip(s)}>{s.active ? 'Désactiver' : 'Réactiver'}</button>}</td></tr>)}</tbody></table>
         : <Empty title="Aucune affiche">Les clients entrent en scannant une affiche. Créez-en une pour chaque endroit du magasin.</Empty>}</section>
     <p className="sub">Un code imprimé peut être photographié et utilisé hors du magasin. Si cela arrive, désactivez l'affiche et imprimez-en une autre.</p>
     {adding && <NewSign onClose={() => setAdding(false)} onSave={async name => { await post('/showroom/signs', { name, active: true }); toast('Affiche créée'); setAdding(false); }} />}</>;

@@ -18,8 +18,10 @@ import { addresses } from './https.ts';
 import * as money from './money.ts';
 import { PAPERS, PrintQueue, type Paper } from './printing.ts';
 import * as purchases from './purchases.ts';
+import { guardRemote, isRemote } from './remote.ts';
 import * as reports from './reports.ts';
 import * as sales from './sales.ts';
+import { RemoteStock } from './remote-stock.ts';
 import { articleOf, photoOf, saveArticle, Showroom, takesProjects } from './showroom.ts';
 import * as stock from './stock.ts';
 
@@ -59,16 +61,21 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
       .header('Content-Security-Policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-ancestors 'none'");
   });
 
+  guardRemote(app);
+
   const setCookie = (reply: FastifyReply, token: string) =>
-    reply.setCookie(COOKIE, token, { path: '/', httpOnly: true, sameSite: 'strict', secure: process.env.HTTPS === '1', maxAge: 14 * 3600 });
+    reply.setCookie(COOKIE, token, { path: '/', httpOnly: true, sameSite: 'strict', secure: process.env.HTTPS === '1' || isRemote(reply.request), maxAge: 14 * 3600 });
   const ctxOf = (req: FastifyRequest): Ctx => {
     const user = auth.userFromToken(db, req.cookies[COOKIE]);
-    if (!user) throw new AppError(401, 'login', 'Connectez-vous pour continuer.');
+    if (!user || (isRemote(req) && !user.permissions.has('admin'))) throw new AppError(401, 'login', 'Connectez-vous pour continuer.');
     return { db, user };
   };
   /** A signed-in route: parses the input, then calls the service, which checks its own permission. */
-  const get = (path: string, fn: (ctx: Ctx, req: { params: any; query: any }) => unknown) =>
-    app.get(`/api${path}`, async req => fn(ctxOf(req), { params: req.params, query: req.query }));
+  const get = (path: string, fn: (ctx: Ctx, req: { params: any; query: any; remote: boolean }) => unknown) =>
+    app.get(`/api${path}`, async req => {
+      const ctx = ctxOf(req), remote = isRemote(req), read = () => fn(ctx, { params: req.params, query: req.query, remote });
+      return remote ? db.reading(read) : read();
+    });
   const post = <T extends z.ZodType>(path: string, schema: T, fn: (ctx: Ctx, body: z.infer<T>, params: any) => unknown) =>
     app.post(`/api${path}`, async req => { const ctx = ctxOf(req); return fn(ctx, schema.parse(req.body ?? {}), req.params); });
   const large = (path: string) => (app.post as Function).bind(app, `/api${path}`, { bodyLimit: 24 * 1024 * 1024 });
@@ -79,8 +86,8 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
   /** Fails when the database cannot be read, so the installer and any monitor see a real answer. */
   app.get('/api/health', async () => { db.get('SELECT COUNT(*) FROM settings'); return { ok: true, version: VERSION }; });
   app.get('/api/me', async req => {
-    const user = auth.userFromToken(db, req.cookies[COOKIE]);
-    return { setup: auth.needsSetup(db), user: user && { id: user.id, name: user.name, permissions: [...user.permissions] }, settings: user ? settings(db) : null, securePort: opts.securePort ?? null, projects: !!user && takesProjects(db) };
+    const remote = isRemote(req), found = auth.userFromToken(db, req.cookies[COOKIE]), user = remote && !found?.permissions.has('admin') ? null : found;
+    return { remote, setup: !remote && auth.needsSetup(db), user: user && { id: user.id, name: user.name, permissions: [...user.permissions] }, settings: user ? settings(db) : null, securePort: opts.securePort ?? null, projects: !!user && takesProjects(db) };
   });
   app.post('/api/setup', async (req, reply) => {
     const b = z.object({ name, username, password, shopName: name }).parse(req.body);
@@ -89,7 +96,7 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
   });
   app.post('/api/login', async (req, reply) => {
     const b = z.object({ username: z.string().max(100), password: z.string().max(200) }).parse(req.body);
-    setCookie(reply, auth.login(db, b.username.trim(), b.password));
+    setCookie(reply, auth.login(db, b.username.trim(), b.password, isRemote(req)));
     return { ok: true };
   });
   app.post('/api/logout', async (req, reply) => {
@@ -106,9 +113,9 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
   const jpeg = z.string().max(11e6).regex(/^[A-Za-z0-9+/]+=*$/, "Cette photo n'est pas lisible.").transform(s => Buffer.from(s, 'base64'));
   const mm = z.number().int().min(10, 'Un carreau mesure au moins 1 cm.').max(3200, 'Un carreau mesure au plus 320 cm.');
   const tile = z.object({ shown: z.boolean(), width: mm, height: mm, use: z.enum(keys(USES)), finish: z.enum(keys(FINISHES)), motif: z.enum(keys(MOTIFS)), parentId: id.nullable(), role: z.enum(keys(ROLES)).nullable(), photo: jpeg.optional() });
-  const showroom = new Showroom(db);
-  if (opts.publish) app.addHook('onReady', async () => showroom.start());
-  app.addHook('onClose', async () => showroom.stop());
+  const showroom = new Showroom(db), remoteStock = new RemoteStock(db, showroom);
+  if (opts.publish) app.addHook('onReady', async () => { showroom.start(); remoteStock.start(); });
+  app.addHook('onClose', async () => { showroom.stop(); remoteStock.stop(); });
   post('/products', z.object({
     fromInvoice: z.boolean().optional(), id: id.optional(), sku: z.string().trim().max(40).optional(), name, category: text, brand: text, specs: text, synonyms: text, baseUnit: z.string().trim().min(1).max(30),
     price: amount, proPrice: price, vatRate: z.number().int().min(0).max(100), minStock: amount, maxStock: amount, defaultLocationId: id.nullable().default(null), active: z.boolean().default(true),
@@ -124,7 +131,11 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
   post('/products/import', z.object({ csv: z.string().max(7e6), dryRun: z.boolean() }), (ctx, b) => catalog.importProducts(ctx, b.csv, b.dryRun));
 
   /* Showroom */
-  get('/showroom', ctx => showroom.overview(ctx));
+  get('/showroom', (ctx, r) => {
+    const all = showroom.overview(ctx);
+    // The key can change the site, so it never leaves the shop.
+    return r.remote && all.manage ? { ...all, manage: { ...all.manage, key: '' } } : all;
+  });
   get('/showroom/articles/:id', (ctx, r) => { need(ctx, 'showroom.write'); return articleOf(ctx, Number(r.params.id) || 0); });
   app.get('/api/showroom/photos/:hash', async (req, reply) => {
     const photo = photoOf(ctxOf(req), String((req.params as any).hash));
@@ -139,6 +150,11 @@ export function buildApp(db: Db, opts: { dist?: string; backups?: Backups; /** F
   get('/showroom/projects/:code', (ctx, r) => showroom.openProject(ctx, String(r.params.code), String(r.query.devis ?? '')));
   post('/showroom/projects/:code/quote', z.object({ id: opId, at: z.string().max(40), customerId: id.nullable(), lines: z.array(z.object({ productId: id, unitId: id.nullable(), qty, was: seen })).min(1).max(100),
     areas: z.array(z.array(amount.nullable()).max(20)).max(20), left: z.string().max(2000) }), (ctx, b, p) => showroom.quote(ctx, String(p.code), b));
+
+  /* The stock on the administrators' phones, away from the shop */
+  get('/remote-stock', ctx => remoteStock.overview(ctx));
+  post('/remote-stock/phones', z.object({ userId: id }), (ctx, b) => remoteStock.invite(ctx, b.userId));
+  post('/remote-stock/phones/:id/remove', none, (ctx, _b, p) => remoteStock.remove(ctx, String(p.id)));
 
   /* Stock */
   get('/layout', ctx => stock.layout(ctx));

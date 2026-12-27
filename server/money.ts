@@ -50,6 +50,9 @@ export function cashState(ctx: Ctx) {
   const all = can(ctx, 'finance.view');
   return {
     session: s ? { id: s.id, openedAt: s.opened_at, opening: s.opening, movements: ctx.db.all('SELECT * FROM cash_movements WHERE session_id = ? ORDER BY id DESC', s.id) } : null,
+    /** Every open till, for whoever follows the money of the shop. */
+    open: all ? ctx.db.all('SELECT c.id, c.opened_at AS openedAt, c.opening, u.name AS user FROM cash_sessions c JOIN users u ON u.id = c.user_id WHERE c.closed_at IS NULL ORDER BY c.id')
+      .map(o => ({ ...o, movements: ctx.db.all('SELECT * FROM cash_movements WHERE session_id = ? ORDER BY id DESC', o.id) })) : [],
     history: ctx.db.all(`SELECT c.*, u.name AS user FROM cash_sessions c JOIN users u ON u.id = c.user_id WHERE c.closed_at IS NOT NULL AND (? OR c.user_id = ?) ORDER BY c.id DESC LIMIT 60`, all ? 1 : 0, ctx.user.id),
   };
 }

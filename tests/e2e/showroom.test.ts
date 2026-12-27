@@ -231,8 +231,26 @@ test('from a new tile in HouijiStore to the quote of a customer who tried it', {
   await settled();
   await customer.getByText('n’est plus disponible').waitFor();
 
-  // The PC of the shop is off: customers keep the catalogue.
+  // The administrator joins their own phone, then sees the stock from anywhere.
+  await owner.goto(`http://localhost:${port}/reglages?onglet=stock`);
+  await owner.getByText('Aucun téléphone relié').waitFor();
+  const [made] = await Promise.all([owner.waitForResponse(r => r.url().endsWith('/api/remote-stock/phones')), owner.getByRole('button', { name: 'Relier un téléphone' }).click()]);
+  await owner.getByAltText(/Code à scanner/).waitFor();
+  await shot(owner, 'stock-relier');
+  const away = await open('stock', { ...devices['iPhone 13'], deviceScaleFactor: shots ? 2 : 1 });
+  await away.goto((await made.json()).link);
+  await away.getByRole('button', { name: 'Relier ce téléphone' }).click();
+  await away.getByText('Magasin Essai').waitFor();
+  await away.locator('li', { hasText: 'Marsa' }).waitFor();
+  await shot(away, 'stock-telephone');
+  await owner.getByText('Téléphone relié', { exact: true }).waitFor();
+  await owner.getByText(/^Relié le/).waitFor();
+  await shot(owner, 'stock-en-ligne');
+
+  // The PC of the shop is off: customers keep the catalogue, and the administrator the last stock.
   await server.kill();
+  await away.reload();
+  await away.locator('li', { hasText: 'Marsa' }).waitFor();
   await customer.goto(`${site}#q=${sign.code}`);
   await customer.reload();
   await settled();

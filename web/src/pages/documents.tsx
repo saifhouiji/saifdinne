@@ -111,7 +111,7 @@ export function DocumentPage() {
 }
 
 function Editor({ data, reload, products, suppliers }: { data: DocumentDetail; reload: () => void; products: Product[]; suppliers: Row[] }) {
-  const { can, toast, settings } = useSession();
+  const { can, toast, settings, remote } = useSession();
   const { busy, run } = useAction();
   const navigate = useNavigate();
   const { data: plan } = useApi<Layout>('/layout');
@@ -194,7 +194,7 @@ function Editor({ data, reload, products, suppliers }: { data: DocumentDetail; r
   const active = useMemo(() => products.filter(p => p.active), [products]);
   const byId = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
   const reading = data.pages.some(p => p.status === 'reading'), failed = data.pages.some(p => p.status === 'failed');
-  const open = data.status === 'open', locked = !open || reading;
+  const open = data.status === 'open' && !remote, locked = !open || reading;
   const actions = actionsFor(d), action = actions[0];
   const buying = action === 'receive', check = checkTotals(d);
   const live = d.lines.filter(l => !l.skip);
@@ -295,7 +295,7 @@ function Editor({ data, reload, products, suppliers }: { data: DocumentDetail; r
     {failed && open && <div className="notice warn">La lecture n'a pas abouti. Relisez la page, ou tapez les lignes à la main.</div>}
     {open && !reading && !d.lines.length && data.pages.some(p => p.manual) && <div className="notice">Photo conservée. Utilisez « Isoler une ligne » sous la photo, ou ajoutez vos articles à la main. {data.vision ? 'La lecture IA locale est disponible.' : 'La lecture classique peut manquer des chiffres manuscrits.'}</div>}
     {open && !reading && !failed && !d.lines.length && !data.pages.some(p => p.manual) && <div className="notice warn">Aucune ligne n'a été reconnue. Si la photo est de travers, tournez-la. Sinon reprenez-la de plus près, à plat, {rest.length > 0 ? <><button type="button" className="link" onClick={() => document.getElementById('read-text')?.scrollIntoView()}>choisissez les articles dans le texte lu</button>, ou</> : 'ou'} tapez les lignes à la main.</div>}
-    {data.status === 'done' && data.result && <div className={`notice ${data.pending?.status === 'rejected' ? 'warn' : 'good'}`}>{data.pending ? { pending: "En attente de l'accord de l'administrateur, dans Achats.", approved: `Entré en stock : ${data.pending.number}.`, rejected: 'La réception a été refusée. Le stock n\'a pas changé.' }[data.pending.status] : `${DONE[data.result.action]}${data.result.number ? ` : ${data.result.number}` : ''}.`} {data.result.action === 'quote' && 'Reprenez-le au comptoir.'} {data.pending?.status === 'rejected' && <button disabled={busy} onClick={() => run(() => post(`/documents/${data.id}/reopen`))}>Corriger et renvoyer</button>}</div>}
+    {data.status === 'done' && data.result && <div className={`notice ${data.pending?.status === 'rejected' ? 'warn' : 'good'}`}>{data.pending ? { pending: "En attente de l'accord de l'administrateur, dans Achats.", approved: `Entré en stock : ${data.pending.number}.`, rejected: 'La réception a été refusée. Le stock n\'a pas changé.' }[data.pending.status] : `${DONE[data.result.action]}${data.result.number ? ` : ${data.result.number}` : ''}.`} {data.result.action === 'quote' && 'Reprenez-le au comptoir.'} {data.pending?.status === 'rejected' && !remote && <button disabled={busy} onClick={() => run(() => post(`/documents/${data.id}/reopen`))}>Corriger et renvoyer</button>}</div>}
     {data.status === 'done' && data.result?.action === 'receive' && (data.result.receiptId || data.pending?.status === 'approved') && plan &&
       <InvoiceLabels lines={d.lines} products={products} plan={plan} />}
     {data.status === 'dismissed' && <div className="notice">Ce document a été supprimé.</div>}

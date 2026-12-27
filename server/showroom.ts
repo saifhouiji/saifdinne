@@ -113,8 +113,9 @@ export function photoOf(ctx: Ctx, hash: string): Buffer {
 
 /** Created at the first look: the key is needed to set the site up. */
 function site(db: Db) {
-  db.run('INSERT OR IGNORE INTO showroom (id, key, conf) VALUES (1, ?, ?)', randomBytes(32).toString('base64url'), JSON.stringify(DEFAULT_CONF));
-  const r = db.get<{ url: string; key: string; conf: string; sent: string; sent_at: string | null; refused: string }>('SELECT * FROM showroom')!;
+  const read = () => db.get<{ url: string; key: string; conf: string; sent: string; sent_at: string | null; refused: string }>('SELECT * FROM showroom');
+  if (!read()) db.run('INSERT OR IGNORE INTO showroom (id, key, conf) VALUES (1, ?, ?)', randomBytes(32).toString('base64url'), JSON.stringify(DEFAULT_CONF));
+  const r = read()!;
   return { ...r, conf: { ...DEFAULT_CONF, ...JSON.parse(r.conf) } as ShowroomConf };
 }
 
@@ -163,7 +164,12 @@ export class Showroom {
   start() { this.timer = setInterval(() => { if (Date.now() - this.failedAt > RETRY) void this.sync(); }, TICK); this.timer.unref(); void this.sync(); }
   stop() { clearInterval(this.timer); }
 
-  private async call(path: string, method = 'GET', body?: object | Buffer, at = site(this.db)): Promise<Row> {
+  /** Empty while the shop has no site. */
+  get url() { return site(this.db).url; }
+  get local() { return LOCAL.test(this.url.replace(/^https?:\/\//, '')); }
+
+  /** Also used for the stock of the administrators (remote-stock.ts). */
+  async call(path: string, method = 'GET', body?: object | Buffer, at = site(this.db)): Promise<Row> {
     if (!at.url) return fail("Le showroom n'est pas encore relié. L'administrateur peut le faire dans « Showroom ».", 'showroom_unset', 409);
     let r: Response;
     // A redirect would carry the key to another address.
@@ -174,6 +180,7 @@ export class Showroom {
     if (!data) throw new AppError(502, 'showroom_wrong', "Cette adresse n'est pas celle du showroom.");
     if (r.status === 401) throw new AppError(502, 'showroom_key', 'Le showroom refuse la clé. Copiez de nouveau la clé affichée ici dans RACKWELL_KEY, sur le showroom.');
     if (r.status === 404 && path.startsWith('projects/')) throw new AppError(404, 'not_found', "Projet introuvable. Demandez au client d'afficher de nouveau son code.");
+    if (r.status === 404 && path.startsWith('stock')) throw new AppError(502, 'showroom_old', "Le showroom est d'une version plus ancienne. Mettez-le à jour, puis réessayez.");
     if (!r.ok) throw new AppError(502, 'showroom_refused', `Le showroom a répondu : ${String(data.error ?? r.status).slice(0, 300)}`);
     return data;
   }
@@ -237,7 +244,11 @@ export class Showroom {
     const { url: typed, ...conf } = input, url = siteAddress(typed), old = site(ctx.db);
     // Another address is tried before it is kept, so a wrong one is noticed here and not by a customer.
     if (url && url !== old.url && z.object({ showroom: z.literal(1) }).safeParse(await this.call('state', 'GET', undefined, { ...old, url })).error) fail("Cette adresse n'est pas celle du showroom.", 'showroom_wrong', 502);
+    // The phones belong to an address, and the old one must not keep a copy of the stock.
+    const moved = url !== old.url && !!ctx.db.get('SELECT 1 FROM stock_phones WHERE removed_at IS NULL');
+    if (moved && old.url) await this.call('stock/phones', 'PUT', { phones: [] }, old).catch(() => {});
     ctx.db.tx(() => {
+      if (moved) ctx.db.run('UPDATE stock_phones SET removed_at = ? WHERE removed_at IS NULL', now());
       ctx.db.run('UPDATE showroom SET url = ?, conf = ? WHERE id = 1', url, JSON.stringify(conf));
       if (url !== old.url) ctx.db.run(`UPDATE showroom SET sent = '', sent_at = NULL, refused = '[]'`);
       audit(ctx, 'update', 'showroom', null, { url, ...conf, logo: !!conf.logo });

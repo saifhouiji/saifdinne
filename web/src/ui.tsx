@@ -9,7 +9,7 @@ import { codeOwners, readCode, searchProducts, sharedCode } from './search.ts';
 
 export { formatMoney as dt, formatQty as qt, formatQtyUnit as qu };
 
-interface Session { user: NonNullable<Me['user']>; settings: Settings; can: (p: Permission) => boolean; toast: (text: string, bad?: boolean) => void; print: (node: ReactNode, page: 'ticket' | 'a4' | 'label') => Promise<void>; securePort: number | null; projects: boolean; reloadMe: () => void }
+interface Session { user: NonNullable<Me['user']>; settings: Settings; /** May do it. From outside the shop, true only for permissions to look. */ can: (p: Permission) => boolean; /** May look at what this permission covers, also from outside. */ sees: (p: Permission) => boolean; remote: boolean; toast: (text: string, bad?: boolean) => void; print: (node: ReactNode, page: 'ticket' | 'a4' | 'label') => Promise<void>; securePort: number | null; projects: boolean; reloadMe: () => void }
 export const SessionContext = createContext<Session>(null!);
 export const useSession = () => useContext(SessionContext);
 

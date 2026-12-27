@@ -256,3 +256,41 @@ An external review found three silent changes. A quote could be saved at another
 No table changed: these facts are in the JSON that quotes already had, so 0.2.1 and 0.2.2 open the same database.
 
 *Revisit when* saif wants to honour a quote for a number of days.
+
+## 34. Administrators see the stock from anywhere, on a copy that can only be read
+
+**Status** · Saif asked on 2026-12-27 for administrators to check the stock online. "Read only" is our reading of the request. The design below is pending confirmation.
+
+HouijiStore sends a copy of the stock to the site of the showroom, on a private page (`/stock`). The other way was a tunnel from the internet to this PC, with a login in front. The copy was chosen because:
+
+- it opens while the PC or the shop's internet is off, and says how old it is;
+- nothing on the internet can reach the program that holds debts, costs and customers, or change anything in it;
+- the free site is already there, and the PC needs no other program and no own domain. A new address is one setting, after which the phones are joined again.
+
+*What it cannot do:* sell, receive or correct. The figures are up to a minute and a half old.
+
+*No password online.* An administrator scans a code that works once. The site and this PC keep only hashes, so there is no password to guess or to steal there, and a lost phone is removed alone. Whoever holds an unlocked, joined phone can read the stock.
+
+*Little goes online:* names, references, categories, quantities, minimums. The site could read them, as could someone who takes over the Cloudflare account; that is why prices, costs and people stay here.
+
+A table is added (`stock_phones`), so an older version cannot open the database afterwards. The site needs no new table, because its automatic deployment may not be allowed to make one.
+
+*Later the same day* Saif asked for full access, read only. That is decision 35. This copy stays beside it, for when the PC is off.
+
+## 35. Administrators see everything from anywhere, and the server lets them change nothing
+
+**Status** · Saif asked on 2026-12-27 for "a full access with read only". The way to do it below is ours, pending confirmation.
+
+A second entrance of the same program (`server/remote.ts`), on its own port and reachable from this PC only. A Cloudflare tunnel brings administrators to it.
+
+- **The entrance decides, not the request.** The port marks what comes in by it. No header or address can turn an outside request into an inside one.
+- **Closed by default.** A list names what can be read. Every other route is refused, including those added later. A test goes through the program's own list of routes, so a new one cannot be forgotten.
+- **Reading that acts is refused too:** the backup hands over the whole database, the printers' queue takes the job, and opening a customer's project saves it.
+- **The database is a second barrier.** It is set to refuse writing while it answers from outside.
+- **Two locks.** Prices, debts and customers are behind it, so a joined phone or a password alone is too weak. Cloudflare Access checks the person first. The entrance answers nothing when Access's header is missing, which catches a forgotten setup. It does not verify the signature of that header; the password of HouijiStore remains the second check.
+
+*Why not a copy online, as for the stock?* The debts and customers of the shop would then live on a server on the internet, and every page would need a second version there. Here they stay on the PC.
+
+*What it costs:* it stops when the PC or the shop's internet is off, and it needs a domain and a small program from Cloudflare on the PC.
+
+*Revisit when* someone must act from outside. It would need its own rules, permission by permission.

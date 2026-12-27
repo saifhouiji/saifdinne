@@ -5,11 +5,14 @@ import { buildApp } from './app.ts';
 import { Backups, paths, photosOf } from './backup.ts';
 import { Db, now } from './db.ts';
 import { addresses, certificate } from './https.ts';
+import { openRemote } from './remote.ts';
 
 const where = paths();
 const port = Number(process.env.PORT ?? 3000);
 // Behind an https proxy the phones already have a secure address. PORT_HTTPS=0 turns this one off.
 const securePort = process.env.HTTPS === '1' ? 0 : Number(process.env.PORT_HTTPS ?? port + 443);
+// The read-only entrance for administrators away from the shop, for a Cloudflare tunnel on this computer. PORT_REMOTE=0 closes it.
+const remotePort = Number(process.env.PORT_REMOTE ?? port + 444);
 const host = process.env.HOST ?? '0.0.0.0';
 
 // An update can change the database. Keep the state from before it, so the update can be undone.
@@ -44,6 +47,8 @@ if (securePort) try {
   await new Promise<void>((done, failed) => { secure.once('error', failed).listen(securePort, host, done); });
   opts.securePort = securePort;
 } catch (e) { console.error(now(), "L'adresse https n'est pas disponible : les téléphones ne pourront pas scanner.", e); }
+
+if (remotePort) await openRemote(app, remotePort).catch(e => console.error(now(), "L'entrée de consultation à distance n'est pas disponible.", e));
 
 console.log(`HouijiStore est prêt : http://localhost:${port}`);
 if (host === '0.0.0.0') for (const address of addresses())
