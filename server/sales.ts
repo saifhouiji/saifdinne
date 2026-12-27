@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isSpecimen } from '../shared/specimen.ts';
 import { formatMoney, lineTotal, toBase, withoutVat } from '../shared/units.ts';
 import { audit, can, clock, dayStart, fail, need, nextNumber, now, once, settings, when, type Ctx, type Row, type Settings } from './db.ts';
 import { addPayment, cashIn, cashOut, customerBalance, limitCashOut, type Method } from './money.ts';
@@ -172,6 +173,7 @@ export function createReturn(ctx: Ctx, input: { id: string; saleId: string; refu
   return once(ctx, input.id, 'return', () => {
     const { db } = ctx;
     const sale = db.get('SELECT * FROM sales WHERE id = ?', input.saleId) ?? fail('Vente introuvable.', 'not_found', 404);
+    if (isSpecimen(sale.number)) fail("Une facture d'essai ne se reprend pas : supprimez le mois d'essai.", 'specimen', 409);
     if (!input.lines.length) fail('Choisissez au moins un article à reprendre.');
     if (new Set(input.lines.map(l => l.saleLineId)).size !== input.lines.length) fail('Une ligne apparaît deux fois.');
     // Refunds use the price paid on the original sale, whatever the price is today.

@@ -12,6 +12,7 @@ import { clock, Db, type Ctx } from './db.ts';
 import * as money from './money.ts';
 import * as purchases from './purchases.ts';
 import { createSale, missedSale, saveDraft } from './sales.ts';
+import { demo } from './specimen.ts';
 import * as stock from './stock.ts';
 
 const file = resolve('data/demo.db');
@@ -103,6 +104,7 @@ db.raw.close();
 
 console.log('Démonstration avec des données inventées. Comptes : patron ou vendeur, mot de passe demo1234');
 process.env.RACKWELL_DB = file;
+demo.file = file; // opens the month of test invoices, for this database only
 process.env.RACKWELL_BACKUPS = resolve('data/demo-backups');
 // The demo password is public, so the demo only answers on this computer unless asked otherwise.
 process.env.HOST ??= process.argv.includes('--phones') ? '0.0.0.0' : '127.0.0.1';

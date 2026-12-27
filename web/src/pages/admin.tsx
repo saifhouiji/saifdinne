@@ -4,20 +4,21 @@ import { renderSVG } from 'uqr';
 import type { RemoteStockOverview } from '../../../server/remote-stock.ts';
 import { post, useApi, type Row } from '../api.ts';
 import { cards } from '../cards.ts';
+import { Specimens } from './specimens.tsx';
 import { Badge, date, dateTime, Empty, Field, FormModal, Loading, LocationPicker, Modal, Num, Page, Tabs, useAction, useSession } from '../ui.tsx';
 
-export const ACTIONS: Record<string, string> = { create: 'Création', update: 'Modification', save: 'Enregistrement', import: 'Import', transfer: 'Déplacement', adjust: 'Écart signalé', approve: 'Validation', reject: 'Refus', approved: 'Approbation', cancelled: 'Annulation', receive: 'Réception', submit: 'Envoi pour accord', return: 'Retour', pay: 'Paiement fournisseur', payment: 'Paiement client', open: 'Ouverture', close: 'Fermeture', cleared: 'Paiement confirmé', bounced: 'Impayé', download: 'Téléchargement', confirm: 'Validation', dismiss: 'Suppression', correct: 'Correction', read: 'Lecture', publish: 'Publication', unpublish: 'Retrait', quote: 'Devis', login: 'Connexion' };
-const ENTITIES: Record<string, string> = { product: 'article', sale: 'vente', user: 'utilisateur', role: 'rôle', settings: 'réglages', cash: 'caisse', customer: 'client', supplier: 'fournisseur', order: 'commande', receipt: 'réception', adjustment: 'écart', count: 'inventaire', rack: 'rayon', site: 'site', expense: 'dépense', payment: 'paiement', backup: 'sauvegarde', document: 'document', showroom: 'showroom', showroom_sign: 'affiche du showroom', showroom_project: 'projet de client', stock_phone: 'téléphone pour le stock en ligne', remote: 'hors du magasin' };
+export const ACTIONS: Record<string, string> = { create: 'Création', update: 'Modification', save: 'Enregistrement', import: 'Import', transfer: 'Déplacement', adjust: 'Écart signalé', approve: 'Validation', reject: 'Refus', approved: 'Approbation', cancelled: 'Annulation', receive: 'Réception', submit: 'Envoi pour accord', return: 'Retour', pay: 'Paiement fournisseur', payment: 'Paiement client', open: 'Ouverture', close: 'Fermeture', cleared: 'Paiement confirmé', bounced: 'Impayé', download: 'Téléchargement', confirm: 'Validation', dismiss: 'Suppression', correct: 'Correction', read: 'Lecture', publish: 'Publication', unpublish: 'Retrait', quote: 'Devis', login: 'Connexion', delete: 'Suppression' };
+const ENTITIES: Record<string, string> = { product: 'article', sale: 'vente', user: 'utilisateur', role: 'rôle', settings: 'réglages', cash: 'caisse', customer: 'client', supplier: 'fournisseur', order: 'commande', receipt: 'réception', adjustment: 'écart', count: 'inventaire', rack: 'rayon', site: 'site', expense: 'dépense', payment: 'paiement', backup: 'sauvegarde', document: 'document', showroom: 'showroom', showroom_sign: 'affiche du showroom', showroom_project: 'projet de client', stock_phone: 'téléphone pour le stock en ligne', remote: 'hors du magasin', specimen: "mois d'essai" };
 
 export function Admin() {
-  const { sees, remote } = useSession();
+  const { sees, remote, demo } = useSession(), trying = demo && !remote;
   const [params, setParams] = useSearchParams();
-  const tab = (remote && params.get('onglet') === 'stock' ? 'magasin' : params.get('onglet') ?? 'magasin') as 'magasin' | 'equipe' | 'stock' | 'journal';
+  const tab = ((remote && params.get('onglet') === 'stock') || (!trying && params.get('onglet') === 'essai') ? 'magasin' : params.get('onglet') ?? 'magasin') as 'magasin' | 'equipe' | 'stock' | 'journal' | 'essai';
   const { data, error } = useApi(sees('admin') ? '/admin' : null);
   if (!sees('admin')) return <Page title="Réglages"><Loading error="Réservé à l'administrateur." /></Page>;
   if (!data) return <Page title="Réglages"><Loading error={error} /></Page>;
-  return <Page title="Réglages"><Tabs value={tab} onChange={v => setParams({ onglet: v })} items={[['magasin', 'Magasin'], ['equipe', 'Équipe et rôles'], ...(remote ? [] : [['stock', 'Stock en ligne'] as ['stock', string]]), ['journal', 'Journal']]} />
-    {tab === 'magasin' && <Shop data={data} />}{tab === 'equipe' && <Team data={data} />}{tab === 'stock' && !remote && <RemoteStock />}{tab === 'journal' && <Journal />}</Page>;
+  return <Page title="Réglages"><Tabs value={tab} onChange={v => setParams({ onglet: v })} items={[['magasin', 'Magasin'], ['equipe', 'Équipe et rôles'], ...(remote ? [] : [['stock', 'Stock en ligne'] as ['stock', string]]), ['journal', 'Journal'], ...(trying ? [['essai', "Factures d'essai"] as ['essai', string]] : [])]} />
+    {tab === 'magasin' && <Shop data={data} />}{tab === 'equipe' && <Team data={data} />}{tab === 'stock' && !remote && <RemoteStock />}{tab === 'journal' && <Journal />}{tab === 'essai' && <Specimens />}</Page>;
 }
 
 function Shop({ data }: { data: Row }) {

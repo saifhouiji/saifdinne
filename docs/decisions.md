@@ -294,3 +294,15 @@ A second entrance of the same program (`server/remote.ts`), on its own port and 
 *What it costs:* it stops when the PC or the shop's internet is off, and it needs a domain and a small program from Cloudflare on the PC.
 
 *Revisit when* someone must act from outside. It would need its own rules, permission by permission.
+
+## 36. A month of test invoices, in the demonstration only
+
+**Status** · Saif asked on 2026-12-27 for a month of invoices filled with random articles up to a chosen total, then said that the goal is test data that can be cancelled. The limits below are ours.
+
+An invoice for a sale that did not happen is a false invoice, so the feature stays where it cannot be taken for one:
+
+- **Only in the demonstration.** `server/demo.ts` names its own database to the running program. The installed program never does, and no setting, file or variable replaces that, so the server refuses the request there. Hiding the page is only a convenience.
+- **Marked by its number.** Numbers are `SPECIMEN-2026-11-01` and so on, outside the series of real invoices. The mark on screen, invoice and ticket follows from the number and has no switch. The papers carry an invented shop, never the name, tax number or logo of the real one, even if the demonstration's settings were changed.
+- **Erased in one go.** Deleting the month removes its sales, payments and stock movements. Stock movements can otherwise never be deleted; that lock is lifted inside this one transaction, for these numbers. Nothing may be returned on a test invoice, so nothing else depends on it. The journal keeps a line for the creation and the deletion.
+
+Test invoices are paid by card, so that the tills of the demonstration do not move. Their quantities leave the stock, which can go below zero.
